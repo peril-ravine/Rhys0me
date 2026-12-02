@@ -29,6 +29,22 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   P1-5 reputation (outcomes feed actor standing; `TrustProof`-style
   attestations are the federated "circle" mechanism). Candidate for
   `decisions/0003-*.md` once P1-5 lands.
+- **Federated updates** — vision concept from `TrellisOS.md`: updates
+  propagate via federation gossip; unverified packages are not
+  forwarded; negative attestations alert the fleet; mitigation is
+  coordinated rollback. Maps onto existing machinery — gossip envelope
+  (`trellis-core` `GossipMessage`), verify-then-forward per hop,
+  `TrustProof`-style signed attestations (inverted for alerts), and
+  the snapshot slot-ring discipline (versioned images, generation
+  counter, newest-valid-wins) as the A/B apply mechanism. This is also
+  the mechanism behind the 2010 "system that creates itself" note in
+  TrellisOS.md History. **Gaps:** needs asymmetric signature scheme
+  (HMAC `TrustProof` is symmetric — CRC catches corruption, not
+  malice); alert channel has a Sybil problem until P1-5 reputation
+  weights attestations; propagation needs Phase 2+ federation, but the
+  update *format* + dual-slot discipline could be designed in Phase 1
+  against virtio-blk. Candidate for `decisions/0004-*.md` when
+  federation work starts.
 - ~~**C20 Pro as host**~~ — **closed 2026-12-02**: RTL8763EWE, partner-
   gated SDK, signed BLE DFU. Rescoped to BLE *resource* (Phase 2+);
   see [c20-pro-investigation.md](c20-pro-investigation.md).
