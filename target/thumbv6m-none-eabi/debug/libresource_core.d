@@ -1,1 +1,0 @@
-/home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/target/thumbv6m-none-eabi/debug/libresource_core.rlib: /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/resource-core/src/lib.rs
