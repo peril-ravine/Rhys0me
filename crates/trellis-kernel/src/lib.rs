@@ -10,6 +10,7 @@
 pub mod kernel;
 pub mod log;
 pub mod manifest;
+pub mod time;
 
 pub use kernel::Kernel;
 
@@ -18,4 +19,13 @@ pub use kernel::Kernel;
 /// Implemented by board/HAL code (PL011 on QEMU, UART0 on RP2040).
 pub trait Output {
     fn write_str(&mut self, s: &str);
+}
+
+/// Wall-clock source — seconds since the Unix epoch.
+///
+/// Implemented by board/HAL code (PL031 RTC on QEMU). Boards without a
+/// clock simply never call `Kernel::set_clock`: log lines keep the
+/// untimestamped format and grants record `issued_at = 0`.
+pub trait Clock {
+    fn now(&self) -> u64;
 }

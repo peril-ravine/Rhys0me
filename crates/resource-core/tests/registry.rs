@@ -145,6 +145,7 @@ fn grant_enables_capability_for_grantee() {
             reader,
             sensor,
             CapabilitySet(0b0001), // read only
+            0,
         )
         .expect("grant");
 
@@ -158,7 +159,7 @@ fn grant_enables_capability_for_grantee() {
     // ...and not share onward (no Share capability granted).
     let fourth = kernel_owned(&mut reg, ResourceType::Other);
     assert_eq!(
-        reg.grant(reader, fourth, sensor, CapabilitySet::ALL),
+        reg.grant(reader, fourth, sensor, CapabilitySet::ALL, 0),
         Err(KernelError::PermissionDenied)
     );
 
@@ -179,7 +180,7 @@ fn non_owner_cannot_grant_without_share_capability() {
 
     // `app` holds no capabilities over `sensor` — cannot grant.
     assert_eq!(
-        reg.grant(app, third, sensor, CapabilitySet::ALL),
+        reg.grant(app, third, sensor, CapabilitySet::ALL, 0),
         Err(KernelError::PermissionDenied)
     );
 }
@@ -197,11 +198,12 @@ fn grant_with_share_capability_can_sublicense() {
         app,
         sensor,
         CapabilitySet(0b1001), // read + share
+        0,
     )
     .unwrap();
 
     // app can now sublicense read to third.
-    reg.grant(app, third, sensor, CapabilitySet(0b0001))
+    reg.grant(app, third, sensor, CapabilitySet(0b0001), 0)
         .expect("sublicense");
     assert!(reg.authorize(third, sensor, Capability::Read).is_ok());
 }
@@ -217,7 +219,8 @@ fn grant_rejects_unknown_parties() {
             ResourceId::INVALID,
             app,
             ResourceId::new(250, 1),
-            CapabilitySet::ALL
+            CapabilitySet::ALL,
+            0
         ),
         Err(KernelError::UnknownGrantParty)
     );
@@ -226,12 +229,13 @@ fn grant_rejects_unknown_parties() {
             ResourceId::INVALID,
             ResourceId::new(251, 1),
             sensor,
-            CapabilitySet::ALL
+            CapabilitySet::ALL,
+            0
         ),
         Err(KernelError::UnknownGrantParty)
     );
     assert_eq!(
-        reg.grant(ResourceId::new(252, 1), app, sensor, CapabilitySet::ALL),
+        reg.grant(ResourceId::new(252, 1), app, sensor, CapabilitySet::ALL, 0),
         Err(KernelError::UnknownGrantParty)
     );
 }
@@ -243,11 +247,11 @@ fn grants_table_full_returns_error() {
     let app = kernel_owned(&mut reg, ResourceType::Application);
 
     for _ in 0..MAX_GRANTS {
-        reg.grant(ResourceId::INVALID, app, sensor, CapabilitySet::ALL)
+        reg.grant(ResourceId::INVALID, app, sensor, CapabilitySet::ALL, 0)
             .expect("grant");
     }
     assert_eq!(
-        reg.grant(ResourceId::INVALID, app, sensor, CapabilitySet::ALL),
+        reg.grant(ResourceId::INVALID, app, sensor, CapabilitySet::ALL, 0),
         Err(KernelError::RegistryFull)
     );
 }

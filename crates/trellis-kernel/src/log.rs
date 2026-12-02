@@ -5,7 +5,8 @@
 //! failed and the resource's trust level at the time — the accountability
 //! principle in code.
 
-use crate::Output;
+use crate::time::unix_to_utc;
+use crate::{Clock, Output};
 use core::fmt::{self, Write};
 use resource_core::{KernelError, ResourceId, TrustLevel};
 
@@ -58,20 +59,48 @@ impl fmt::Write for LineBuf {
     }
 }
 
-/// The kernel log facade — owns the output sink.
+/// The kernel log facade — owns the output sink and optional clock.
 pub struct Logger<'a> {
     out: &'a mut dyn Output,
+    clock: Option<&'a dyn Clock>,
 }
 
 impl<'a> Logger<'a> {
     pub fn new(out: &'a mut dyn Output) -> Self {
-        Self { out }
+        Self { out, clock: None }
     }
 
-    /// Plain message line: `LEVEL message`.
+    /// Attach a wall clock — every subsequent line gains a
+    /// `[YYYY-MM-DD HH:MM:SSZ]` prefix. Without one, lines keep the
+    /// untimestamped format.
+    pub fn set_clock(&mut self, clock: &'a dyn Clock) {
+        self.clock = Some(clock);
+    }
+
+    /// Current wall-clock seconds, or 0 when no clock is fitted.
+    pub(crate) fn now(&self) -> u64 {
+        self.clock.map(|c| c.now()).unwrap_or(0)
+    }
+
+    /// Write the line prefix: `[timestamp] LEVEL ` when a clock is
+    /// fitted, `LEVEL ` otherwise.
+    fn head(&self, b: &mut LineBuf, level: Level) {
+        if let Some(c) = self.clock {
+            let t = unix_to_utc(c.now());
+            let _ = write!(
+                b,
+                "[{:04}-{:02}-{:02} {:02}:{:02}:{:02}Z] ",
+                t[0], t[1], t[2], t[3], t[4], t[5]
+            );
+        }
+        let _ = write!(b, "{} ", level.as_str());
+    }
+
+    /// Plain message line: `[ts] LEVEL message`.
     pub fn line(&mut self, level: Level, msg: &str) {
         let mut b = LineBuf::new();
-        let _ = write!(b, "{} {}", level.as_str(), msg);
+        self.head(&mut b, level);
+        let _ = b.write_str(msg);
         self.out.write_str(b.as_str());
         self.out.write_str("\r\n");
     }
@@ -81,14 +110,14 @@ impl<'a> Logger<'a> {
     /// style via `format_args!`).
     pub fn line_fmt(&mut self, level: Level, args: fmt::Arguments<'_>) {
         let mut b = LineBuf::new();
-        let _ = write!(b, "{} ", level.as_str());
+        self.head(&mut b, level);
         let _ = b.write_fmt(args);
         self.out.write_str(b.as_str());
         self.out.write_str("\r\n");
     }
 
     /// Structured event line for resource operations:
-    /// `LEVEL resource=0x… trust=… op=… detail`.
+    /// `[ts] LEVEL resource=0x… trust=… op=… detail`.
     ///
     /// `trust` is `None` when the resource id is unknown — logged as
     /// `unknown`, which is itself diagnostic information.
@@ -101,10 +130,10 @@ impl<'a> Logger<'a> {
         detail: &str,
     ) {
         let mut b = LineBuf::new();
+        self.head(&mut b, level);
         let _ = write!(
             b,
-            "{} resource=0x{:08x} trust={} op={} {}",
-            level.as_str(),
+            "resource=0x{:08x} trust={} op={} {}",
             resource.0,
             trust_str(trust),
             op,

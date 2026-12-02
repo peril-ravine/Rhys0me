@@ -59,7 +59,17 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       when probe succeeds). RP2040: `examples/trellis-pico/manifest.rs`
       (uart0 + led; uart driver publishes its id via atomic for the
       grant demo). Verified live in QEMU; 3 new host tests)
-- [ ] P1-3: real time (PL031 RTC, timestamps on grants/logs)
+- [x] P1-3: real time (PL031 RTC, timestamps on grants/logs)
+      — **done 2026-12-02** (`rtc.rs` PL031 driver @ `0x0901_0000`,
+      QEMU realtime base = Unix epoch; `Clock` trait +
+      `Kernel::set_clock`; `Logger` prefixes `[YYYY-MM-DD HH:MM:SSZ]`
+      via `time::unix_to_utc` (Hinnant civil_from_days, host-tested);
+      `ResourceType::Clock` + `rtc0` manifest row; `ShareGrant.
+      issued_at: u64` injected by kernel — registry stays clock-free,
+      `id`/`seq` remains ordering authority; snapshot codec v2
+      (GRC 20→28 B, slot stride 5→6 blocks, v1 images rejected →
+      fresh boot). RP2040 has no clock — untimestamped logs,
+      `issued_at=0`. Verified live: stamped logs + v2 restore)
 - [ ] P1-4: trust in anger (driver-reported degradation, hostile input)
 - [ ] P1-5: actor reputation port (`resource-core/reputation.rs`)
 - [ ] P1-6: Phase 1 review & docs sync

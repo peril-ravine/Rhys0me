@@ -74,7 +74,9 @@ fn populated_registry() -> Registry {
             ResourceId::INVALID,
         )
         .unwrap();
-    reg.grant(ResourceId::INVALID, client, uart, rw).unwrap();
+    // Non-zero issued_at proves the codec carries the timestamp field.
+    reg.grant(ResourceId::INVALID, client, uart, rw, 1_700_000_000)
+        .unwrap();
     reg
 }
 
@@ -100,6 +102,7 @@ fn encode_decode_roundtrip() {
             .with(Capability::Read)
             .with(Capability::Write)
     );
+    assert_eq!(data.grants[0].issued_at, 1_700_000_000);
 }
 
 #[test]
@@ -241,6 +244,7 @@ fn grant_with_unknown_party_dropped_on_restore() {
         .unwrap();
     let bogus = resource_core::ShareGrant {
         id: 99,
+        issued_at: 0,
         granter: ResourceId::INVALID,
         grantee: ResourceId::new(50, 1), // never registered
         resource: a,

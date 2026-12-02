@@ -20,18 +20,21 @@ use crate::{
 pub const BLOCK_SIZE: usize = 512;
 /// Slots in the circular ring — wear-leveling + torn-write recovery.
 pub const SLOT_COUNT: usize = 4;
-/// Blocks per slot — must fit the largest possible image.
-pub const SLOT_STRIDE_BLOCKS: usize = 5;
+/// Blocks per slot — must fit the largest possible image (v2 grant
+/// records grew the image past 5 blocks).
+pub const SLOT_STRIDE_BLOCKS: usize = 6;
 /// Bytes per slot on the device.
 pub const SLOT_SIZE: usize = SLOT_STRIDE_BLOCKS * BLOCK_SIZE;
 /// Largest possible image (all slots full).
 pub const MAX_IMAGE_SIZE: usize = 32 + MAX_RESOURCES * REC_SIZE + 4 + MAX_GRANTS * GRC_SIZE + 4;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"TROS");
-const VERSION: u16 = 1;
+// v2: grant records gained issued_at (u64) — v1 images are rejected as
+// UnsupportedVersion and the ring falls back to a fresh boot.
+const VERSION: u16 = 2;
 const HEADER_SIZE: usize = 32;
 const REC_SIZE: usize = 12;
-const GRC_SIZE: usize = 20;
+const GRC_SIZE: usize = 28;
 
 /// Errors specific to snapshot encode/decode/device IO.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -137,6 +140,21 @@ fn get_u16(img: &[u8], off: usize) -> u16 {
 fn get_u32(img: &[u8], off: usize) -> u32 {
     u32::from_le_bytes([img[off], img[off + 1], img[off + 2], img[off + 3]])
 }
+fn put_u64(out: &mut [u8], off: usize, v: u64) {
+    out[off..off + 8].copy_from_slice(&v.to_le_bytes());
+}
+fn get_u64(img: &[u8], off: usize) -> u64 {
+    u64::from_le_bytes([
+        img[off],
+        img[off + 1],
+        img[off + 2],
+        img[off + 3],
+        img[off + 4],
+        img[off + 5],
+        img[off + 6],
+        img[off + 7],
+    ])
+}
 
 fn rtype_to_u8(t: ResourceType) -> u8 {
     match t {
@@ -149,6 +167,7 @@ fn rtype_to_u8(t: ResourceType) -> u8 {
         ResourceType::Application => 6,
         ResourceType::User => 7,
         ResourceType::Driver => 8,
+        ResourceType::Clock => 10,
         ResourceType::Other => 9,
     }
 }
@@ -165,6 +184,7 @@ fn rtype_from_u8(v: u8) -> Option<ResourceType> {
         7 => ResourceType::User,
         8 => ResourceType::Driver,
         9 => ResourceType::Other,
+        10 => ResourceType::Clock,
         _ => return None,
     })
 }
@@ -233,11 +253,13 @@ fn encode_grant(rec: &mut [u8], g: &ShareGrant) {
     put_u32(rec, 8, g.grantee.0);
     put_u32(rec, 12, g.resource.0);
     rec[16] = g.capabilities.0;
+    put_u64(rec, 20, g.issued_at);
 }
 
 fn decode_grant(rec: &[u8]) -> Option<ShareGrant> {
     Some(ShareGrant {
         id: get_u32(rec, 0),
+        issued_at: get_u64(rec, 20),
         granter: ResourceId(get_u32(rec, 4)),
         grantee: ResourceId(get_u32(rec, 8)),
         resource: ResourceId(get_u32(rec, 12)),
@@ -341,6 +363,7 @@ pub fn decode_image(img: &[u8]) -> Result<SnapshotData, SnapshotError> {
         resource_count: res_count,
         grants: [ShareGrant {
             id: 0,
+            issued_at: 0,
             granter: ResourceId::INVALID,
             grantee: ResourceId::INVALID,
             resource: ResourceId::INVALID,

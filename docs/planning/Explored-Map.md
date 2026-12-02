@@ -213,3 +213,25 @@ lives, and anything a future reader needs to know.
   registration, failing-driver isolation, driver-sees-entry check.
 - Verified: QEMU fresh boot registers via manifest, snapshot restore
   unchanged; 28 host tests; all targets build; clippy/fmt clean.
+
+## 2026-12-02 — P1-3 real time
+
+- `trellis-kernel`: `Clock` trait (epoch seconds) beside `Output`;
+  `Kernel::set_clock` attaches it to the `Logger`, which prefixes every
+  line/event with `[YYYY-MM-DD HH:MM:SSZ]` when fitted. `time.rs`:
+  `unix_to_utc` (Howard Hinnant civil_from_days, no libc/alloc).
+- `ShareGrant.issued_at: u64` — kernel injects `now()` into
+  `Registry::grant` (new last param); registry stays clock-free, `id`/
+  `seq` remains the ordering authority (wall clock can jump).
+- Snapshot codec **v2**: grant record 20→28 B (u64 issued_at at offset
+  20), slot stride 5→6 blocks (image outgrew 5), `ResourceType::Clock`
+  tag 10. v1 images → `UnsupportedVersion` → fresh boot.
+- `trellis-qemu/src/rtc.rs`: PL031 @ `0x0901_0000`, RTCDR only —
+  free-running counter, QEMU seeds from host realtime → true Unix
+  epoch. `rtc0` manifest row (`arm,pl031`, Clock type, Trusted, Read).
+- RP2040: no clock fitted — untimestamped logs, `issued_at=0` (RP2040
+  timer-based uptime is a later option).
+- Verified: QEMU logs show real UTC (`[2026-12-02 23:33:07Z]`), v2
+  snapshot restores `res=4 grants=1`, grant `issued_at` round-trips
+  (host test uses 1_700_000_000); 32 host tests; all targets build;
+  clippy/fmt clean.

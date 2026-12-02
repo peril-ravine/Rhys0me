@@ -202,13 +202,16 @@ impl Registry {
 
     /// Record a share grant. The granter must own the resource or hold
     /// `Share` over it; the kernel (`ResourceId::INVALID`) may grant
-    /// anything. Grants are additive and never expire in Phase 0.
+    /// anything. Grants are additive and never expire. `issued_at` is
+    /// the caller's wall-clock timestamp (0 = no clock) — the registry
+    /// stays clock-free; ordering authority is `id`/`seq`.
     pub fn grant(
         &mut self,
         granter: ResourceId,
         grantee: ResourceId,
         resource: ResourceId,
         capabilities: CapabilitySet,
+        issued_at: u64,
     ) -> Result<u32, KernelError> {
         if self.get(resource).is_none() {
             return Err(KernelError::UnknownGrantParty);
@@ -234,6 +237,7 @@ impl Registry {
         self.seq = self.seq.wrapping_add(1).max(1);
         let grant = ShareGrant {
             id: self.seq,
+            issued_at,
             granter,
             grantee,
             resource,

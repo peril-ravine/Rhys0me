@@ -2,8 +2,10 @@
 //!
 //! A [`ShareGrant`] is data in the registry (accountability by
 //! construction, vision principle 4): who granted, to whom, over which
-//! resource, which capabilities, and when (logical sequence — real
-//! timestamps arrive with a clock in later phases).
+//! resource, which capabilities, and when — `id` is the logical sequence
+//! (authoritative for ordering; wall clock can jump) and `issued_at` is
+//! the wall-clock timestamp injected by the kernel's clock (0 when no
+//! clock is fitted).
 //!
 //! Capability vocabulary is the spec's primitive set (read/write/
 //! execute/share) — ADR 0001 §4.
@@ -44,9 +46,13 @@ impl CapabilitySet {
 /// A recorded grant of capabilities over a resource.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ShareGrant {
-    /// Monotonic registry sequence number — unique grant id, doubles as
-    /// logical timestamp (ordering only; wall-clock comes later).
+    /// Monotonic registry sequence number — unique grant id and the
+    /// authoritative ordering key (wall clock can jump; `seq` cannot).
     pub id: u32,
+    /// Wall-clock issue time in seconds since the Unix epoch, supplied
+    /// by the kernel's clock. 0 means "no clock fitted" — never a real
+    /// timestamp, so consumers must not treat it as 1970.
+    pub issued_at: u64,
     /// Resource that issued the grant (must hold `Share` or own it).
     pub granter: ResourceId,
     /// Resource receiving the grant.

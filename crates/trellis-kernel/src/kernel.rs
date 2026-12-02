@@ -5,7 +5,7 @@
 //! by construction (guide.md §Logging & Debug, vision principle 4).
 
 use crate::log::{error_str, Level, LineBuf, Logger};
-use crate::Output;
+use crate::{Clock, Output};
 use core::fmt::Write;
 use resource_core::snapshot::{self, BlockDevice, RestoreInfo, SnapshotError};
 use resource_core::{
@@ -26,6 +26,18 @@ impl<'a> Kernel<'a> {
             registry: Registry::new(),
             logger: Logger::new(out),
         }
+    }
+
+    /// Attach a wall clock — log lines gain UTC timestamps and new
+    /// grants record `issued_at`. Call before the first `log` to stamp
+    /// the whole boot. Boards without a clock never call this.
+    pub fn set_clock(&mut self, clock: &'a dyn Clock) {
+        self.logger.set_clock(clock);
+    }
+
+    /// Wall-clock seconds, or 0 when no clock is fitted.
+    fn now(&self) -> u64 {
+        self.logger.now()
     }
 
     /// Plain log line.
@@ -85,9 +97,10 @@ impl<'a> Kernel<'a> {
         resource: ResourceId,
         capabilities: CapabilitySet,
     ) -> Result<u32, KernelError> {
+        let issued_at = self.now();
         let result = self
             .registry
-            .grant(granter, grantee, resource, capabilities);
+            .grant(granter, grantee, resource, capabilities, issued_at);
         if let Err(err) = result {
             self.log_failure(resource, "grant", err);
         }

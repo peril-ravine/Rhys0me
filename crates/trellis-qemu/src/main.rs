@@ -25,6 +25,10 @@ mod virtio_hal;
 mod virtio_blk;
 
 #[cfg(target_arch = "aarch64")]
+#[path = "rtc.rs"]
+mod rtc;
+
+#[cfg(target_arch = "aarch64")]
 #[path = "manifest.rs"]
 mod manifest;
 
@@ -68,7 +72,11 @@ mod aarch64 {
         let mut console = uart::Pl011::new();
         console.init();
 
+        // Wall clock first — every log line from here on is stamped.
+        let rtc = crate::rtc::Pl031::new();
+
         let mut kernel = Kernel::new(&mut console);
+        kernel.set_clock(&rtc);
         kernel.log(Level::Info, "Trellis OS — Zen Zero");
         kernel.log(Level::Info, "Phase 1 QEMU bring-up (aarch64 virt)");
         kernel.log(Level::Info, "resource registry online");

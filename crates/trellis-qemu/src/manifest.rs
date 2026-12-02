@@ -9,16 +9,28 @@ use resource_core::{Capability, CapabilitySet, PresenceState, ResourceType, Trus
 use trellis_kernel::manifest::{register_only, ManifestEntry};
 
 /// Always-present board devices.
-pub static BOARD_MANIFEST: &[ManifestEntry] = &[ManifestEntry {
-    name: "uart0",
-    compatible: "qemu,pl011",
-    rtype: ResourceType::Device,
-    capabilities: CapabilitySet::EMPTY.with(Capability::Write),
-    trust: TrustLevel::Nominal,
-    presence: PresenceState::Present,
-    param: 0x0900_0000, // PL011 UART0 MMIO base
-    driver: register_only,
-}];
+pub static BOARD_MANIFEST: &[ManifestEntry] = &[
+    ManifestEntry {
+        name: "uart0",
+        compatible: "qemu,pl011",
+        rtype: ResourceType::Device,
+        capabilities: CapabilitySet::EMPTY.with(Capability::Write),
+        trust: TrustLevel::Nominal,
+        presence: PresenceState::Present,
+        param: 0x0900_0000, // PL011 UART0 MMIO base
+        driver: register_only,
+    },
+    ManifestEntry {
+        name: "rtc0",
+        compatible: "arm,pl031",
+        rtype: ResourceType::Clock,
+        capabilities: CapabilitySet::EMPTY.with(Capability::Read),
+        trust: TrustLevel::Trusted,
+        presence: PresenceState::Present,
+        param: 0x0901_0000, // PL031 MMIO base
+        driver: register_only,
+    },
+];
 
 /// Storage device — registered only when virtio-blk probes online.
 pub static STORAGE_MANIFEST: &[ManifestEntry] = &[ManifestEntry {

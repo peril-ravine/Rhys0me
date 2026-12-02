@@ -76,6 +76,8 @@ pub enum ResourceType {
     User,
     /// A driver or kernel service — itself a resource per spec.
     Driver,
+    /// A time source (RTC, system timer) — P1-3.
+    Clock,
     /// Catch-all for types not yet named; composites refine this.
     Other,
 }
