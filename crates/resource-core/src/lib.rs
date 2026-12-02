@@ -12,9 +12,10 @@
 
 pub mod grant;
 pub mod registry;
+pub mod snapshot;
 
 pub use grant::{CapabilitySet, ShareGrant};
-pub use registry::{Registry, Resource, MAX_GRANTS, MAX_RESOURCES};
+pub use registry::{Registry, Resource, RestoreOutcome, MAX_GRANTS, MAX_RESOURCES};
 
 /// Unique, stable handle for a resource.
 ///

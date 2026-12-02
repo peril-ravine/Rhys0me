@@ -44,7 +44,13 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       ([ADR 0002](decisions/0002-persistence-and-manifest.md): versioned
       fixed-layout snapshot, virtio-blk on QEMU / QSPI-NOR on RP2040,
       flat static manifest tables)
-- [ ] P1-1: snapshot codec + storage resource + QEMU persistence
+- [x] P1-1: snapshot codec + storage resource + QEMU persistence
+      — **done 2026-12-02** (`snapshot.rs` codec: fixed-layout records,
+      CRC32 per section, 4-slot generation ring, torn-write recovery;
+      `BlockDevice` trait; kernel `save_snapshot`/`restore_snapshot`;
+      QEMU virtio-blk via virtio-drivers 0.13 on `virtio-mmio` slots
+      0–31, DMA arena in `.bss`; state verified surviving QEMU restart —
+      `snapshot restored: res=3 grants=1`; 24 host tests)
 - [ ] P1-2: catalog manifest (data-driven registration, both targets)
 - [ ] P1-3: real time (PL031 RTC, timestamps on grants/logs)
 - [ ] P1-4: trust in anger (driver-reported degradation, hostile input)

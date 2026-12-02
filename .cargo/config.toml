@@ -7,7 +7,7 @@
 
 [target.aarch64-unknown-none]
 rustflags = ["-C", "panic=abort"]
-runner = "qemu-system-aarch64 -M virt -cpu cortex-a53 -nographic -serial mon:stdio -kernel"
+runner = "crates/trellis-qemu/run-qemu.sh"
 
 [target.thumbv6m-none-eabi]
 rustflags = ["-C", "panic=abort"]

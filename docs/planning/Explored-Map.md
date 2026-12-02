@@ -170,3 +170,26 @@ lives, and anything a future reader needs to know.
   convention.
 - Established `decisions/` (ADRs), `Roadmap.md`, `Todo.md`,
   `Explored-Map.md`, `Deferred.md`.
+
+## 2026-12-02 — P1-1 persistence codec + virtio-blk
+
+- `resource-core/src/snapshot.rs`: versioned fixed-layout snapshot codec
+  per ADR 0002 — 32 B header, 64 resource + 64 grant fixed records,
+  CRC32 (IEEE, table-driven) per section, 4-slot circular ring with
+  generation counter, torn-write recovery via per-section CRC +
+  newest-valid-generation selection. No serde; hand-rolled LE codec.
+- `Registry::restore_records` bulk-restore path (skips collisions,
+  drops grants on missing resources).
+- `trellis-kernel`: `save_snapshot`/`restore_snapshot` API logging
+  gen/dropped counts; `Logger::log_fmt` for formatted lines.
+- `trellis-qemu`: `virtio_hal.rs` (QemuHal: bump-alloc page-aligned DMA
+  arena in `.bss`, identity phys map) + `virtio_blk.rs` (probe iterates
+  all 32 `virtio-mmio` transports `0xa000000+i*0x200` — QEMU places blk
+  on the highest free slot; `BlkDevice: BlockDevice`).
+- Debugging notes: virtio `virtio-drivers` 0.13 API; `.cargo/config.toml`
+  runner + `run-qemu.sh` attach a qcow2/raw `trellis-store.img` in
+  `target/`; **EL1 must enable CPACR_EL1.FPEN** or NEON copies
+  (large-buffer `copy_from_slice`) trap as undefined instructions —
+  fixed in `_start`.
+- Verified: boot 1 saves gen=1, boot 2 restores `res=3 grants=1`, grant
+  still authorizes; 24 host tests; all targets build; clippy/fmt clean.

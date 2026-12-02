@@ -4,8 +4,10 @@
 //! logged with the resource's trust level at the time — accountability
 //! by construction (guide.md §Logging & Debug, vision principle 4).
 
-use crate::log::{error_str, Level, Logger};
+use crate::log::{error_str, Level, LineBuf, Logger};
 use crate::Output;
+use core::fmt::Write;
+use resource_core::snapshot::{self, BlockDevice, RestoreInfo, SnapshotError};
 use resource_core::{
     Capability, CapabilitySet, KernelError, PresenceState, Registry, ResourceId, ResourceType,
     TrustLevel,
@@ -29,6 +31,11 @@ impl<'a> Kernel<'a> {
     /// Plain log line.
     pub fn log(&mut self, level: Level, msg: &str) {
         self.logger.line(level, msg);
+    }
+
+    /// Formatted log line — `format_args!` for composed messages.
+    pub fn log_fmt(&mut self, level: Level, args: core::fmt::Arguments<'_>) {
+        self.logger.line_fmt(level, args);
     }
 
     /// Register a resource. Registration failure (registry full) is
@@ -111,6 +118,49 @@ impl<'a> Kernel<'a> {
         result
     }
 
+    /// Save the registry as a snapshot image on `dev` (ADR 0002 slot
+    /// ring). Returns the generation written. Failures are logged.
+    pub fn save_snapshot(&mut self, dev: &mut dyn BlockDevice) -> Result<u32, SnapshotError> {
+        let result = snapshot::save_to_device(dev, &self.registry);
+        match result {
+            Ok(gen) => {
+                let mut b = LineBuf::new();
+                let _ = write!(b, "snapshot saved gen={}", gen);
+                self.logger.line(Level::Info, b.as_str());
+            }
+            Err(err) => self.log(Level::Error, snapshot_err(err)),
+        }
+        result
+    }
+
+    /// Restore the newest valid snapshot from `dev` into the registry.
+    /// `NoValidImage` is reported, not logged as an error — an empty
+    /// ring on first boot is normal.
+    pub fn restore_snapshot(
+        &mut self,
+        dev: &mut dyn BlockDevice,
+    ) -> Result<RestoreInfo, SnapshotError> {
+        let result = snapshot::restore_from_device(dev, &mut self.registry);
+        match result {
+            Ok(info) => {
+                // Counts go in the message — restore outcome is
+                // accountability-relevant (dropped grants especially).
+                let mut b = LineBuf::new();
+                let _ = write!(
+                    b,
+                    "snapshot restored: res={} grants={} dropped={}",
+                    info.resources, info.grants, info.dropped_grants
+                );
+                self.logger.line(Level::Info, b.as_str());
+            }
+            Err(SnapshotError::NoValidImage) => {
+                self.log(Level::Info, "no snapshot found — fresh boot");
+            }
+            Err(err) => self.log(Level::Error, snapshot_err(err)),
+        }
+        result
+    }
+
     /// Run a registry op and log its failure against `id`.
     fn note<T>(
         &mut self,
@@ -130,6 +180,19 @@ impl<'a> Kernel<'a> {
         let trust = self.registry.get(resource).map(|r| r.trust);
         self.logger
             .event(Level::Error, resource, trust, op, error_str(err));
+    }
+}
+
+/// SnapshotError as a stable log token.
+fn snapshot_err(err: SnapshotError) -> &'static str {
+    match err {
+        SnapshotError::BufferTooSmall => "snapshot_buffer_too_small",
+        SnapshotError::BadHeader => "snapshot_bad_header",
+        SnapshotError::UnsupportedVersion => "snapshot_unsupported_version",
+        SnapshotError::SectionCrc => "snapshot_section_crc",
+        SnapshotError::Malformed => "snapshot_malformed",
+        SnapshotError::NoValidImage => "snapshot_no_valid_image",
+        SnapshotError::Device => "snapshot_device_error",
     }
 }
 

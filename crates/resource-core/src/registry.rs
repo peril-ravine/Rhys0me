@@ -112,9 +112,65 @@ impl Registry {
         Some(&mut entry.resource)
     }
 
+    /// Iterate all recorded share grants (for enumeration/persistence).
+    pub fn grants(&self) -> impl Iterator<Item = &ShareGrant> {
+        self.grants.iter().flatten()
+    }
+
     /// Iterate all registered resources (for enumeration/logging).
     pub fn iter(&self) -> impl Iterator<Item = &Resource> {
         self.entries.iter().flatten().map(|entry| &entry.resource)
+    }
+
+    /// Replace the entire registry state with `resources` + `grants`.
+    ///
+    /// Used by snapshot restore: the caller has already validated the
+    /// image (magic/version/CRC). This method performs *semantic*
+    /// validation — well-formed ids, in-range slots, no duplicate
+    /// resource slots — and drops grants that reference unknown parties
+    /// rather than failing the whole restore. Returns what was applied.
+    pub fn restore_records(
+        &mut self,
+        resources: &[Resource],
+        grants: &[ShareGrant],
+    ) -> RestoreOutcome {
+        // Clear first — restore replaces state wholesale.
+        self.entries = [None; MAX_RESOURCES];
+        self.grants = [None; MAX_GRANTS];
+        self.seq = 0;
+
+        let mut outcome = RestoreOutcome::default();
+        for resource in resources {
+            let index = resource.id.index() as usize;
+            if !resource.id.is_valid() || index >= MAX_RESOURCES || self.entries[index].is_some() {
+                continue;
+            }
+            self.entries[index] = Some(Entry {
+                generation: resource.id.generation(),
+                resource: *resource,
+            });
+            outcome.resources += 1;
+        }
+
+        for grant in grants {
+            // granter may be INVALID (kernel); grantee + resource must
+            // resolve to restored entries.
+            let parties_ok = self.get(grant.resource).is_some()
+                && self.get(grant.grantee).is_some()
+                && (!grant.granter.is_valid() || self.get(grant.granter).is_some());
+            if !parties_ok {
+                outcome.dropped_grants += 1;
+                continue;
+            }
+            if let Some(slot) = self.grants.iter().position(Option::is_none) {
+                self.grants[slot] = Some(*grant);
+                self.seq = self.seq.max(grant.id);
+                outcome.grants += 1;
+            } else {
+                outcome.dropped_grants += 1;
+            }
+        }
+        outcome
     }
 
     /// Update presence. Absence never touches trust — the spec's core
@@ -247,4 +303,15 @@ impl Default for Registry {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// What a snapshot restore actually applied — for logging/accountability.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct RestoreOutcome {
+    /// Resource records placed into the registry.
+    pub resources: usize,
+    /// Grant records placed into the registry.
+    pub grants: usize,
+    /// Grant records dropped (unknown parties or grant table full).
+    pub dropped_grants: usize,
 }

@@ -8,3 +8,8 @@ description = "Trellis OS QEMU virt target (aarch64-unknown-none): bare-metal br
 [dependencies]
 resource-core = { path = "../resource-core" }
 trellis-kernel = { path = "../trellis-kernel" }
+
+# virtio-blk for registry snapshot persistence (ADR 0002). no_std,
+# no alloc needed — queue allocations use our static DMA arena.
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+virtio-drivers = { version = "0.13", default-features = false }

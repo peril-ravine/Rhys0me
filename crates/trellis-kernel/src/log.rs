@@ -28,20 +28,20 @@ impl Level {
 }
 
 /// Fixed-size line buffer so structured events format without alloc.
-struct LineBuf {
+pub(crate) struct LineBuf {
     buf: [u8; 192],
     len: usize,
 }
 
 impl LineBuf {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             buf: [0; 192],
             len: 0,
         }
     }
 
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         // SAFETY-FREE: we only ever write valid UTF-8 (all inputs are
         // &str or ASCII formatting), so the filled prefix is valid UTF-8.
         core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
@@ -72,6 +72,17 @@ impl<'a> Logger<'a> {
     pub fn line(&mut self, level: Level, msg: &str) {
         let mut b = LineBuf::new();
         let _ = write!(b, "{} {}", level.as_str(), msg);
+        self.out.write_str(b.as_str());
+        self.out.write_str("\r\n");
+    }
+
+    /// Formatted message line — for callers that need numbers or
+    /// composed values in a message (`log!(kernel, Level::Info, ...)`
+    /// style via `format_args!`).
+    pub fn line_fmt(&mut self, level: Level, args: fmt::Arguments<'_>) {
+        let mut b = LineBuf::new();
+        let _ = write!(b, "{} ", level.as_str());
+        let _ = b.write_fmt(args);
         self.out.write_str(b.as_str());
         self.out.write_str("\r\n");
     }
