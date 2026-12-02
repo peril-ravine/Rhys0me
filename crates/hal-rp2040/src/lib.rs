@@ -8,5 +8,3 @@
 //! Phase 0 favors the lighter non-async option.
 
 #![no_std]
-
-extern crate resource_core;

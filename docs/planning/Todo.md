@@ -26,7 +26,12 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       fallible op logs `resource=… trust=… op=… err=…`; verified live in
       QEMU — grant_missing logged with trust=nominal, then grant →
       authorized)
-- [ ] **M5:** RP2040 bring-up — board manifest, flash, verify banner/LED
+- [x] **M5:** RP2040 bring-up — board manifest, flash, verify banner/LED
+      — **software done 2026-12-02** (`hal-rp2040/examples/trellis-pico.rs`
+      builds for `thumbv6m-none-eabi`, ELF layout verified: boot2 @
+      `0x10000000`, vectors @ `0x10000100`). **Hardware verify pending:**
+      needs a Pico + `picotool`/`probe-rs` — see "Acquire Raspberry Pi
+      Pico" below.
 - [ ] **M6:** docs sync — spec Open Questions, catalog entries, progress docs
 
 ## Parallel / unblocked

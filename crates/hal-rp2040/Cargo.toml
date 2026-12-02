@@ -5,5 +5,18 @@ edition.workspace = true
 license.workspace = true
 description = "RP2040 (Pico) board support for Trellis OS: UART, GPIO/LED, board manifest."
 
-[dependencies]
+# Kernel crates are consumed by the firmware example (a dev target),
+# not by this crate's library — target-gated so host builds stay clean.
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dev-dependencies]
 resource-core = { path = "../resource-core" }
+trellis-kernel = { path = "../trellis-kernel" }
+
+# Firmware-only dependencies — compiled solely for the bare-metal ARM
+# target so host/other-target workspace builds stay clean.
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
+rp2040-hal = { version = "0.12", features = ["rt", "critical-section-impl"] }
+rp2040-boot2 = "0.3"
+panic-halt = "0.2"
+embedded-hal = "1"
+cortex-m = "0.7"
+cortex-m-rt = "0.7"

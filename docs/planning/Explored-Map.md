@@ -5,6 +5,34 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M5 RP2040 bring-up (software verified; hardware pending)
+
+- `crates/hal-rp2040`: real firmware at
+  `examples/trellis-pico.rs` (`#[rp2040_hal::entry]`, clocks+PLL+watchdog
+  init, UART0 on GP0/GP1 at 115200 8N1, LED on GP25 heartbeat). Registers
+  UART0 + LED as `Device` resources and a client `Application`, runs the
+  same grant/authorize demo as QEMU — same registry vocabulary on both
+  targets (M5 exit criterion, software half).
+- `memory.x`: BOOT2 @ `0x10000000`/0x100 (`W25Q080` boot2, `.boot2`
+  section via `INSERT BEFORE .text`), FLASH @ `0x10000100`/2 MiB−0x100,
+  RAM @ `0x20000000`/256K + SRAM4/5. Verified in ELF: `.boot2` lands at
+  `0x10000000`, vector table at `0x10000100`, entry `0x100001c1`.
+- Deps (target-gated `cfg(all(target_arch="arm", target_os="none"))` so
+  host/other builds stay clean): `rp2040-hal 0.12` (`rt` +
+  `critical-section-impl` features — the latter supplies the
+  `_critical_section_1_0_*` symbols), `rp2040-boot2 0.3`,
+  `panic-halt`, `embedded-hal 1`, `cortex-m(-rt) 0.7`.
+- `resource-core`/`trellis-kernel` moved to target-gated
+  `dev-dependencies` (only the firmware example consumes them).
+- Build/link gotchas recorded: `cortex-m-rt`'s `link.x` is generated in
+  its OUT_DIR — `-Tlink.x` bare resolves via its `rustc-link-search`;
+  its `INCLUDE memory.x` resolves via this crate's `rustc-link-search`
+  on the manifest dir. `#[hal::entry]` requires `cortex-m-rt` as a
+  direct dep.
+- **Not yet verified on hardware:** no Pico attached and no
+  `picotool`/`probe-rs` installed. Flash + UART banner + LED check
+  pending — see Todo "Acquire Raspberry Pi Pico".
+
 ## 2026-12-02 — M4 kernel integration
 
 - `trellis-kernel`: `Kernel` (owns `Registry` + `Logger`), `Output`
