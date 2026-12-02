@@ -2,6 +2,12 @@
 #
 # Host builds (cargo test, cargo build) use the default host target.
 # Bare-metal targets are selected per-invocation, e.g.:
-#   cargo build -p trellis-kernel --target thumbv6m-none-eabi
-#
-# QEMU runner for the aarch64 virt target will be added in M2.
+#   cargo build -p trellis-qemu --target aarch64-unknown-none
+#   cargo run   -p trellis-qemu --target aarch64-unknown-none   (QEMU virt)
+
+[target.aarch64-unknown-none]
+rustflags = ["-C", "panic=abort"]
+runner = "qemu-system-aarch64 -M virt -cpu cortex-a53 -nographic -serial mon:stdio -kernel"
+
+[target.thumbv6m-none-eabi]
+rustflags = ["-C", "panic=abort"]

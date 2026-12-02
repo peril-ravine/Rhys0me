@@ -5,6 +5,22 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M2 QEMU bring-up
+
+- `crates/trellis-qemu`: `no_std`/`no_main` aarch64 bin — naked `_start`
+  (SP init before any prologue; QEMU leaves SP undefined), PL011 UART
+  driver (`src/uart.rs`, polled MMIO, `// SAFETY:` comments), panic
+  handler printing `file:line` then `wfi` halt.
+- `link.x` at `0x40080000` (QEMU virt kernel convention), `build.rs`
+  emits `-T` only for `aarch64-unknown-none` (host stub `main` keeps
+  workspace builds green).
+- `.cargo/config.toml`: `panic=abort` + QEMU runner for
+  `aarch64-unknown-none`, `panic=abort` for `thumbv6m-none-eabi`.
+- Verified live: banner over serial; deliberate panic prints location and
+  halts. Gotcha recorded: `mov sp, imm` can't take arbitrary 64-bit
+  immediates — used `movz`/`mov` in naked asm.
+- QEMU 10.2.1 installed (`qemu-system-aarch64`).
+
 ## 2026-12-02 — M1 workspace & toolchain
 
 - Cargo workspace at repo root: `crates/resource-core` (no_std resource

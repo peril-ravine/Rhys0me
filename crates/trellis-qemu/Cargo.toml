@@ -1,0 +1,10 @@
+[package]
+name = "trellis-qemu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Trellis OS QEMU virt target (aarch64-unknown-none): bare-metal bring-up, UART banner, panic handler."
+
+[dependencies]
+resource-core = { path = "../resource-core" }
+trellis-kernel = { path = "../trellis-kernel" }

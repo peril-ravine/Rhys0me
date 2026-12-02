@@ -19,3 +19,11 @@ version = "0.1.0"
 dependencies = [
  "resource-core",
 ]
+
+[[package]]
+name = "trellis-qemu"
+version = "0.1.0"
+dependencies = [
+ "resource-core",
+ "trellis-kernel",
+]
