@@ -1,0 +1,99 @@
+# Trellis OS — Coding Guide
+
+Rules to keep the code tight, consistent, and reviewable. This is a living
+document — refine it as the project grows.
+
+## Working Agreements
+
+How work is expected to proceed. Standing rules, not suggestions — adapted
+from the Trellis platform's code guide.
+
+1. **Finish the task before moving on.** Complete everything that can be
+   completed in the current milestone before advancing. No skipping ahead,
+   no half-shipped surfaces left for later. If a task looks like it will
+   dead-end, say so and stop *that task* — everything else on the current
+   stage still gets finished.
+2. **Exactly to spec.** Deliverables must match `spec.md` precisely. The
+   spec may change on the fly; when it does, re-verify affected work
+   against the new spec rather than assuming the old interpretation holds.
+3. **"Done" means verified.** A feature is done when it is exercised
+   end-to-end (tests, live smoke, or a real run on target), not when the
+   code compiles. Claims of completion without verification are treated as
+   not done.
+
+## Progress Tracking
+
+- `docs/planning/Roadmap.md` — direction and workstreams
+- `docs/planning/Todo.md` — actionable queue
+- `docs/planning/Explored-Map.md` — completed-work archive
+- `docs/planning/Deferred.md` — postponed items
+- `docs/planning/decisions/` — architecture decision records
+- `docs/planning/phase-*.md` — per-phase development plans
+
+Convention: historical work → `Explored-Map.md`, postponed → `Deferred.md`,
+current → `Roadmap.md`/`Todo.md`.
+
+## Language & Environment
+
+- **Rust**, `no_std` for kernel and bare-metal targets.
+- Edition 2021 (or latest stable). Pin toolchain via `rust-toolchain.toml`.
+- Targets: `thumbv6m-none-eabi` (RP2040/Pico, Cortex-M0+) is the Phase 0/1
+  reference; `aarch64-unknown-none` or `riscv32imac-unknown-none-none` for
+  QEMU bring-up; `thumbv7em-none-eabihf` for future Cortex-M targets.
+
+## Safety
+
+- `unsafe` is allowed but must be **minimal and justified**. Every `unsafe`
+  block gets a `// SAFETY:` comment explaining the invariant that makes it
+  sound.
+- Prefer safe abstractions at crate boundaries; concentrate `unsafe` in
+  HAL/driver layers.
+- No `unwrap()`/`expect()` in kernel code paths that can fail at runtime —
+  return `Result` or panic with a clear message.
+
+## Style
+
+- `cargo fmt` clean, always. `cargo clippy` clean for kernel crates.
+- Small modules. One resource type per module where practical.
+- Naming: `Resource`, `ResourceId`, `TrustLevel`, `ShareGrant` — nouns for
+  types, verbs for functions. Match the vocabulary in `spec.md`.
+- Keep functions short; prefer composition over deep nesting.
+
+## Errors
+
+- Kernel error type: a single `KernelError` enum (or `Result<T, KernelError>`)
+  with variants per failure domain. No string errors in the core.
+- Drivers return typed errors; the resource layer maps them to trust-level
+  degradation where appropriate.
+
+## Logging & Debug
+
+- Structured logging via a kernel `log` facade; no `println!` outside debug
+  builds.
+- Every resource operation that fails logs *what* failed and the resource's
+  trust level at the time — this is the accountability principle in code.
+
+## Comments
+
+- Comments explain **why**, not what. The code says what.
+- Doc comments (`///`) on all public items.
+- No commented-out code committed.
+
+## Commits
+
+- Conventional-ish prefixes: `feat:`, `fix:`, `docs:`, `refactor:`.
+- Commit message focuses on why, not what.
+- Small commits; one logical change each.
+
+## Testing
+
+- Host-side unit tests for resource-model logic (it should be
+  platform-independent where possible).
+- QEMU for bare-metal smoke tests once Phase 0 lands.
+- `cargo test` must pass before any commit that touches non-docs code.
+
+## Documentation
+
+- Code changes that alter the spec update `docs/spec.md` in the same commit.
+- New principles or design decisions go in `docs/vision.md` — but only with
+  discussion; vision changes are deliberate, not incidental.

@@ -1,0 +1,26 @@
+# Trellis OS — Todo
+
+Actionable queue, ordered. Items move here from Roadmap workstreams;
+completed items archive to [Explored-Map.md](Explored-Map.md).
+
+## Phase 0 — in order
+
+- [ ] **M0 spike:** compare resource-model paradigms (OO / capability /
+      actor) + MCU driver hosting; reconcile actor reputation vs resource
+      `TrustLevel`; output `decisions/0001-resource-model.md`
+- [ ] **M1:** cargo workspace (`resource-core`, `trellis-kernel`,
+      `hal-rp2040`, QEMU target), `rust-toolchain.toml`, `.cargo/config.toml`;
+      add `thumbv6m-none-eabi` target; pick QEMU arch
+- [ ] **M2:** QEMU `no_std` bring-up — boot, UART banner, panic handler,
+      linker script, run script
+- [ ] **M3:** `resource-core` registry + types + host tests; `ShareGrant`
+      capability vocabulary per ADR
+- [ ] **M4:** kernel UART-as-resource, log facade, `KernelError`
+- [ ] **M5:** RP2040 bring-up — board manifest, flash, verify banner/LED
+- [ ] **M6:** docs sync — spec Open Questions, catalog entries, progress docs
+
+## Parallel / unblocked
+
+- [ ] C20 Pro hardware investigation (spec.md checklist — case, test pads,
+      SDK, firmware extraction, flash path, decision gate)
+- [ ] Acquire Raspberry Pi Pico (Phase 0/1 reference board)
