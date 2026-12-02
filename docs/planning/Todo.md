@@ -39,8 +39,11 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
 
 ## Phase 1 — queued (plan: [phase-1.md](phase-1.md))
 
-- [ ] **P1-0 spike:** persistence format + storage substrate + manifest
-      format → `decisions/0002-*.md`
+- [x] **P1-0 spike:** persistence format + storage substrate + manifest
+      format → `decisions/0002-*.md` — **done 2026-12-02**
+      ([ADR 0002](decisions/0002-persistence-and-manifest.md): versioned
+      fixed-layout snapshot, virtio-blk on QEMU / QSPI-NOR on RP2040,
+      flat static manifest tables)
 - [ ] P1-1: snapshot codec + storage resource + QEMU persistence
 - [ ] P1-2: catalog manifest (data-driven registration, both targets)
 - [ ] P1-3: real time (PL031 RTC, timestamps on grants/logs)

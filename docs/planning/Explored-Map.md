@@ -5,6 +5,24 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — P1-0 design spike (ADR 0002)
+
+- Wrote [decisions/0002-persistence-and-manifest.md](decisions/0002-persistence-and-manifest.md)
+  (Accepted):
+  - **Persistence:** versioned fixed-layout binary snapshot (32 B header
+    + 64 resource + 64 grant records, CRC32 per section), 4-slot circular
+    ring with generation counter — torn-write safe, all-or-nothing
+    restore, no serde. Hand-rolled codec in `resource-core/snapshot.rs`.
+  - **Storage substrate:** `BlockDevice` trait behind a `Storage`
+    resource; QEMU = virtio-blk via `virtio-drivers` 0.13 mmio (RAM-device
+    fallback); RP2040 = external QSPI NOR via `embedded-storage`,
+    deferred to hardware.
+  - **Manifest:** flat `&'static` entry tables per board + function-
+    pointer driver bindings; kernel untouched when adding hardware.
+- Verified `rp2040-hal` ships no flash driver (QSPI path needed later);
+  `virtio-drivers` 0.13 exists and supports mmio/no_std.
+- spec.md Open Question "persistence format" resolved.
+
 ## 2026-12-02 — C20 Pro investigation (software half) + Phase 1 plan
 
 - Wrote [c20-pro-investigation.md](c20-pro-investigation.md): the watch is

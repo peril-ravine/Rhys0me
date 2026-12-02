@@ -243,7 +243,10 @@ resource. One afternoon of work, mostly software.
 - Resource naming and discovery scheme.
 - ~~How trust levels propagate through shared resources.~~ (mechanism
   deferred; direction confirmed — taint flows to dependents)
-- Persistence format for the resource registry.
+- ~~Persistence format for the resource registry.~~ **Resolved** —
+  versioned fixed-layout snapshot + generation/CRC slot ring over a
+  `Storage` resource; see
+  [decisions/0002-persistence-and-manifest.md](planning/decisions/0002-persistence-and-manifest.md).
 - ~~Which board to target first for Phase 0~~ **Resolved** — RP2040 Pico;
   firmware builds for `thumbv6m-none-eabi` (`crates/hal-rp2040`).
   Hardware flash verification still pending.
