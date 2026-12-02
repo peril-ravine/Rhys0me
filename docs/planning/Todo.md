@@ -5,9 +5,10 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
 
 ## Phase 0 — in order
 
-- [ ] **M0 spike:** compare resource-model paradigms (OO / capability /
+- [x] **M0 spike:** compare resource-model paradigms (OO / capability /
       actor) + MCU driver hosting; reconcile actor reputation vs resource
-      `TrustLevel`; output `decisions/0001-resource-model.md`
+      `TrustLevel`; output `decisions/0001-resource-model.md` — **done
+      2026-12-02**
 - [ ] **M1:** cargo workspace (`resource-core`, `trellis-kernel`,
       `hal-rp2040`, QEMU target), `rust-toolchain.toml`, `.cargo/config.toml`;
       add `thumbv6m-none-eabi` target; pick QEMU arch

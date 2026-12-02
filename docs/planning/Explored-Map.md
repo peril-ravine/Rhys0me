@@ -5,6 +5,19 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M0 design spike
+
+- Wrote [decisions/0001-resource-model.md](decisions/0001-resource-model.md)
+  (Accepted): **capability-flavored registry** paradigm — registry data +
+  `ResourceId` handles + recorded `ShareGrant`s; actors rejected for Phase 0
+  (may return as a resource type in Phase 2). Driver hosting: **in-process
+  on MCU**, catalog abstraction preserves drivers-as-services for Phase 2+.
+  Reputation vs `TrustLevel` kept as separate axes. Grant vocabulary keeps
+  spec verbs (read/write/execute/share); platform contributes structure,
+  not verbs.
+- Updated `spec.md`: resolved paradigm + driver-hosting open questions,
+  added actor-reputation axis note under Trust Levels.
+
 ## 2026-12-02 — Planning foundation
 
 - Authored `vision.md`, `spec.md`, `guide.md` (pre-existing living docs).

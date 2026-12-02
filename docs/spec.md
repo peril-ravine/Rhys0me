@@ -99,6 +99,12 @@ data, false capability claims, grant violations) — never through absence or
 departure. This implements vision principles 3 and 4: untrustworthy resources
 are modeled honestly, and absence is not punished.
 
+**Actor reputation is a separate axis.** Actors (users, processes, drivers,
+peers) may carry a reputation score — borrowed from the Trellis platform's
+model — but reputation describes the *actor's history*, not the resource's
+reliability. The two are stored and evolved independently; see
+[decisions/0001-resource-model.md](planning/decisions/0001-resource-model.md).
+
 ### Sharing
 
 Resources can be shared between users, processes, and devices. Sharing is
@@ -225,12 +231,14 @@ resource. One afternoon of work, mostly software.
 ## Open Questions
 
 - Resource naming and discovery scheme.
-- How trust levels propagate through shared resources.
+- ~~How trust levels propagate through shared resources.~~ (mechanism
+  deferred; direction confirmed — taint flows to dependents)
 - Persistence format for the resource registry.
 - Which board to target first for Phase 0 (RP2040 Pico is the leading candidate — cheap, well-documented, Rust `embedded-hal` support).
-- Whether the resource model is object-oriented, capability-based, or actor-based.
-- Driver hosting model: Fuchsia-style drivers-as-services may be too heavy
-  for microcontrollers (e.g., RP2040 has 264 KB RAM). Likely resolution:
-  drivers-as-services on capable targets, in-process drivers on MCUs, with
-  the catalog abstraction hiding the difference — but this needs validation
-  in Phase 0/1.
+- ~~Whether the resource model is object-oriented, capability-based, or actor-based.~~
+  **Resolved** — capability-flavored registry; see
+  [decisions/0001-resource-model.md](planning/decisions/0001-resource-model.md).
+- ~~Driver hosting model: Fuchsia-style drivers-as-services may be too heavy
+  for microcontrollers~~ **Resolved for MCU** — in-process drivers behind
+  the catalog abstraction; drivers-as-services remains the Phase 2+ option
+  on capable targets. See the same ADR.

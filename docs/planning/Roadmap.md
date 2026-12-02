@@ -11,7 +11,7 @@ Source of truth for phases: [spec.md](../../spec.md) §Roadmap.
 
 | Phase | Goal | Status |
 |-------|------|--------|
-| 0 | QEMU + RP2040: bare-metal Rust skeleton, UART, resource registry | **Planned** — see [phase-0.md](phase-0.md) |
+| 0 | QEMU + RP2040: bare-metal Rust skeleton, UART, resource registry | **In progress** — M0 done ([ADR 0001](decisions/0001-resource-model.md)); next M1 — see [phase-0.md](phase-0.md) |
 | 1 | Real MCU hardware (Pico first; C20 Pro if investigation pans out): resource drivers, trust levels, persistence | Not started |
 | 2 | Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes | Not started |
 | 3 | 2013 MBP: hostile-hardware driver work; GUI groundwork | Not started |
