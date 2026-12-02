@@ -5,6 +5,21 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M1 workspace & toolchain
+
+- Cargo workspace at repo root: `crates/resource-core` (no_std resource
+  vocabulary: `ResourceId`, `ResourceType`, `Capability`, `TrustLevel`,
+  `PresenceState`, `KernelError`), `crates/trellis-kernel`,
+  `crates/hal-rp2040` — all `#![no_std]`.
+- `rust-toolchain.toml` (stable + rustfmt/clippy +
+  `thumbv6m-none-eabi`/`aarch64-unknown-none`), `.cargo/config.toml`.
+- QEMU arch chosen: **`aarch64-unknown-none`** (virt machine).
+- Verified: `cargo test` (host), `cargo build --target
+  thumbv6m-none-eabi` and `--target aarch64-unknown-none`, `cargo clippy`,
+  `cargo fmt` — all clean.
+- Environment note: Rust 1.100.1 installed via rustup to `~/.cargo`;
+  QEMU not yet installed (needed for M2 — requires sudo/apt).
+
 ## 2026-12-02 — M0 design spike
 
 - Wrote [decisions/0001-resource-model.md](decisions/0001-resource-model.md)

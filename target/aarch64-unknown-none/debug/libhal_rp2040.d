@@ -1,0 +1,1 @@
+/home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/target/aarch64-unknown-none/debug/libhal_rp2040.rlib: /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/hal-rp2040/src/lib.rs /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/resource-core/src/lib.rs

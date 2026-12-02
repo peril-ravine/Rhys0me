@@ -1,0 +1,107 @@
+//! Platform-independent resource model for Trellis OS.
+//!
+//! Everything the OS manages is a [`Resource`]: identity, type,
+//! capabilities, a [`TrustLevel`], a [`PresenceState`], and sharing state.
+//! This crate holds the data model and registry logic only — no kernel
+//! dependencies, no hardware, `no_std` and allocation-free in Phase 0.
+//!
+//! See `docs/spec.md` (Resource Model) and
+//! `docs/planning/decisions/0001-resource-model.md` (ADR 0001).
+
+#![no_std]
+
+/// Unique, stable handle for a resource.
+///
+/// Issued only by the registry (index + generation); holding an id is
+/// holding a capability — see ADR 0001.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct ResourceId(pub u32);
+
+impl ResourceId {
+    /// The null/invalid id — never a valid registry entry.
+    pub const INVALID: Self = Self(0);
+}
+
+/// What kind of resource it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ResourceType {
+    /// Compute time, CPU scheduling slots.
+    Compute,
+    /// Addressable memory regions.
+    Memory,
+    /// Block/byte storage (files, volumes, config stores).
+    Storage,
+    /// Network links and endpoints.
+    Network,
+    /// Sensors and actuators.
+    Sensor,
+    /// Applications and services.
+    Application,
+    /// A user profile — a composite resource (identity, preferences,
+    /// metaphor, grant history, reputation).
+    User,
+    /// A driver or kernel service — itself a resource per spec.
+    Driver,
+    /// Catch-all for types not yet named; composites refine this.
+    Other,
+}
+
+/// Primitive operations a holder may perform on a resource.
+///
+/// Spec vocabulary (read/write/execute/share). Finer-grained verbs are a
+/// composite-resource concern, not registry primitives — ADR 0001 §4.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Capability {
+    Read,
+    Write,
+    Execute,
+    Share,
+}
+
+/// The resource's *character*: how reliable and verified it is when
+/// present. Orthogonal to [`PresenceState`]. Phase 0: static, changed only
+/// by observed misbehavior (propagation deferred — see Deferred.md).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum TrustLevel {
+    /// May return bad data or act hostile (network peers, removable media).
+    Untrusted,
+    /// Works but with known issues (failing disk, noisy sensor).
+    Degraded,
+    /// Expected to work, not verified (RAM, local storage).
+    Nominal,
+    /// Verified, stable, controlled (on-chip ROM, signed kernel resources).
+    Trusted,
+}
+
+/// The resource's *location/availability* — a state, not a judgment.
+/// Absence is never a trust violation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PresenceState {
+    /// Currently available.
+    Present,
+    /// Not currently available (unplugged, powered down).
+    Absent,
+    /// Present but data may be out of date.
+    Stale,
+    /// Known to exist but cannot be reached right now.
+    Unreachable,
+}
+
+/// Kernel-wide error type. One enum, variants per failure domain —
+/// no string errors in the core (guide.md §Errors).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KernelError {
+    /// No registry entry for this id.
+    UnknownResource,
+    /// Registry capacity exhausted.
+    RegistryFull,
+    /// Operation not permitted by the resource's capability set.
+    PermissionDenied,
+    /// Resource exists but is not in a state that allows the operation
+    /// (e.g. Absent/Stale/Unreachable where Present is required).
+    BadPresence,
+    /// Share grant references an unknown resource or party.
+    UnknownGrantParty,
+    /// Grant does not cover the requested capability.
+    GrantMissing,
+}

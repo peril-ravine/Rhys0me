@@ -9,9 +9,10 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       actor) + MCU driver hosting; reconcile actor reputation vs resource
       `TrustLevel`; output `decisions/0001-resource-model.md` — **done
       2026-12-02**
-- [ ] **M1:** cargo workspace (`resource-core`, `trellis-kernel`,
+- [x] **M1:** cargo workspace (`resource-core`, `trellis-kernel`,
       `hal-rp2040`, QEMU target), `rust-toolchain.toml`, `.cargo/config.toml`;
-      add `thumbv6m-none-eabi` target; pick QEMU arch
+      add `thumbv6m-none-eabi` target; pick QEMU arch — **done 2026-12-02**
+      (QEMU arch: `aarch64-unknown-none`; rustup + targets installed locally)
 - [ ] **M2:** QEMU `no_std` bring-up — boot, UART banner, panic handler,
       linker script, run script
 - [ ] **M3:** `resource-core` registry + types + host tests; `ShareGrant`

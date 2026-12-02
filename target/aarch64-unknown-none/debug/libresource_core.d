@@ -1,0 +1,1 @@
+/home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/target/aarch64-unknown-none/debug/libresource_core.rlib: /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/resource-core/src/lib.rs

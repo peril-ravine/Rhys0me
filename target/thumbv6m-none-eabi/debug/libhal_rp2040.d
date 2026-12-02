@@ -1,0 +1,1 @@
+/home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/target/thumbv6m-none-eabi/debug/libhal_rp2040.rlib: /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/hal-rp2040/src/lib.rs /home/bruce/Documents/Trellis/04\ PROJECTS/07\ Trellis\ OS/crates/resource-core/src/lib.rs
