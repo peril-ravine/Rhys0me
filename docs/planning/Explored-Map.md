@@ -5,6 +5,21 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — C20 Pro investigation (software half) + Phase 1 plan
+
+- Wrote [c20-pro-investigation.md](c20-pro-investigation.md): the watch is
+  a CUBOT C20 Pro on **Realtek RTL8763EWE** (CM33-like + DSP, proprietary
+  RTOS) — spec.md's Jieli assumption was wrong. Host path effectively
+  closed (partner-gated SDK on RealMCU, signed BLE DFU, no public flash
+  path); rescoped to **BLE sensor resource** for Phase 2+. Prior art
+  mined: OpenWrist (RTL8762 GATT RE), RyzeWaveWatch protocol docs.
+- Updated `spec.md` target table + checklist status + Phase 1 line;
+  `Deferred.md` closed the C20-Pro-as-host item.
+- Drafted [phase-1.md](phase-1.md): milestones P1-0 spike (persistence
+  format, storage substrate, manifest format → ADR 0002) through P1-6
+  docs sync. Explicitly bounds QEMU storage realism and keeps RP2040
+  flash work isolated pending hardware.
+
 ## 2026-12-02 — M6 docs sync / Phase 0 review
 
 - `spec.md`: Phase 0 catalog entries noted under Driver/Resource Catalog

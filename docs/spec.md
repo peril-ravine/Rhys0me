@@ -187,12 +187,17 @@ design — a new board means new resource drivers, not a new kernel.
 |--------|-------------|-------|------|
 | QEMU (emulated) | x86-64 / ARM / RISC-V | VM | Primary dev loop from Phase 0 |
 | Raspberry Pi Pico / RP2040 (to acquire) | ARM Cortex-M0+ | MCU | Phase 0/1 bare-metal reference board |
-| C20 Pro smartwatch | Likely Jieli/Allwinner MCU | MCU + display | Moonshot — BLE protocol is reverse-engineered (Moyoung/Da Fit, via Gadgetbridge), but firmware flashing path is unconfirmed. Investigate PCB/SoC before committing. Could alternatively serve as a BLE *resource* (sensor) before becoming a host. |
+| C20 Pro smartwatch (CUBOT) | Realtek RTL8763EWE (CM33-like + DSP, proprietary RTOS) | MCU + display | **Rescoped 2026-12-02:** host path effectively closed (partner-gated SDK, signed BLE DFU, no public flash path) — keep as a **BLE sensor resource** (HR/SpO2/steps via reverse-engineered DaFit-class GATT protocol). See [planning/c20-pro-investigation.md](planning/c20-pro-investigation.md). BLE protocol is reverse-engineered (Moyoung/Da Fit family, via Gadgetbridge/OpenWrist-class work). |
 | Lenovo Flex 5 (no HDD, USB boot) | x86-64 | Laptop | **Primary Phase 2/3 target** — standard PC hardware, well-documented, easy bring-up |
 | 2013 MacBook Pro | x86-64 + Apple proprietary | Laptop | Later target — keyboard/trackpad/WiFi need reverse-engineered drivers (`applespi`-class work); driver challenge, not a bring-up challenge |
 | Old Android phone | ARM (Cortex-A) | Phone | Summit target — realistically needs a Pixel-class device (unlockable bootloader, mainline Linux docs). Phase 4+ |
 
 ### C20 Pro Investigation Checklist
+
+> **Status 2026-12-02:** software half complete — see
+> [planning/c20-pro-investigation.md](planning/c20-pro-investigation.md).
+> Headline: it's a Realtek RTL8763EWE, not Jieli; host path closed,
+> BLE-resource path strong. Remaining items are physical-only.
 
 Goal: determine whether the watch can become a Trellis *host*, not just a BLE
 resource. One afternoon of work, mostly software.
@@ -222,7 +227,7 @@ resource. One afternoon of work, mostly software.
 ### Phasing (revised)
 
 - **Phase 0** — QEMU + RP2040: bare-metal Rust skeleton, UART, resource registry.
-- **Phase 1** — Real MCU hardware (Pico first; C20 Pro if investigation pans out): resource drivers, trust levels, persistence.
+- **Phase 1** — Real MCU hardware (Pico first; C20 Pro dropped as host — see investigation): resource drivers, trust levels, persistence.
 - **Phase 2** — Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes.
 - **Phase 3** — 2013 MBP: hostile-hardware driver work; GUI groundwork.
 - **Phase 4** — Android phone: mobile-class OS; requires device selection research.

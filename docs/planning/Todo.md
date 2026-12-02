@@ -37,8 +37,22 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       board-target question resolved; guide.md gained Build & Run;
       phase-0.md verification checklist annotated)
 
+## Phase 1 — queued (plan: [phase-1.md](phase-1.md))
+
+- [ ] **P1-0 spike:** persistence format + storage substrate + manifest
+      format → `decisions/0002-*.md`
+- [ ] P1-1: snapshot codec + storage resource + QEMU persistence
+- [ ] P1-2: catalog manifest (data-driven registration, both targets)
+- [ ] P1-3: real time (PL031 RTC, timestamps on grants/logs)
+- [ ] P1-4: trust in anger (driver-reported degradation, hostile input)
+- [ ] P1-5: actor reputation port (`resource-core/reputation.rs`)
+- [ ] P1-6: Phase 1 review & docs sync
+
 ## Parallel / unblocked
 
-- [ ] C20 Pro hardware investigation (spec.md checklist — case, test pads,
-      SDK, firmware extraction, flash path, decision gate)
-- [ ] Acquire Raspberry Pi Pico (Phase 0/1 reference board)
+- [ ] ~~C20 Pro hardware investigation~~ — **software half done
+      2026-12-02** ([c20-pro-investigation.md](c20-pro-investigation.md)):
+      Realtek RTL8763EWE, host path closed, rescoped to BLE resource.
+      Optional physical step: case/PCB photos only if BLE work stalls.
+- [ ] Acquire Raspberry Pi Pico (Phase 0/1 reference board — unblocks
+      M5 hardware verify + P1 RP2040 items)

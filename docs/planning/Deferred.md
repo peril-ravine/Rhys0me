@@ -18,7 +18,9 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   from platform `GossipMessage` constants when needed.
 - **Driver hosting model validation on capable targets** — drivers-as-
   services vs in-process per-target; Phase 1/2 question.
-- **C20 Pro as host** — gated on investigation checklist in spec.md.
+- ~~**C20 Pro as host**~~ — **closed 2026-12-02**: RTL8763EWE, partner-
+  gated SDK, signed BLE DFU. Rescoped to BLE *resource* (Phase 2+);
+  see [c20-pro-investigation.md](c20-pro-investigation.md).
 
 ## Open spec questions (not yet deferred to a phase)
 
