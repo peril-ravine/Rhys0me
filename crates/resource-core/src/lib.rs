@@ -3,23 +3,54 @@
 //! Everything the OS manages is a [`Resource`]: identity, type,
 //! capabilities, a [`TrustLevel`], a [`PresenceState`], and sharing state.
 //! This crate holds the data model and registry logic only — no kernel
-//! dependencies, no hardware, `no_std` and allocation-free in Phase 0.
+//! dependencies, no hardware, `no_std` and allocation-free.
 //!
 //! See `docs/spec.md` (Resource Model) and
 //! `docs/planning/decisions/0001-resource-model.md` (ADR 0001).
 
 #![no_std]
 
+pub mod grant;
+pub mod registry;
+
+pub use grant::{CapabilitySet, ShareGrant};
+pub use registry::{Registry, Resource, MAX_GRANTS, MAX_RESOURCES};
+
 /// Unique, stable handle for a resource.
 ///
 /// Issued only by the registry (index + generation); holding an id is
-/// holding a capability — see ADR 0001.
+/// holding a capability — see ADR 0001. The null id is never valid.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ResourceId(pub u32);
 
+/// Packed id layout: high 16 bits = generation, low 16 bits = slot index.
+/// Generation starts at 1 so `ResourceId(0)` is always invalid.
+const GENERATION_SHIFT: u32 = 16;
+const INDEX_MASK: u32 = 0xFFFF;
+
 impl ResourceId {
-    /// The null/invalid id — never a valid registry entry.
+    /// The null/invalid id — never a registry entry.
     pub const INVALID: Self = Self(0);
+
+    /// Pack a slot index and generation into an id.
+    pub const fn new(index: u16, generation: u16) -> Self {
+        Self(((generation as u32) << GENERATION_SHIFT) | (index as u32))
+    }
+
+    /// Slot index within the registry table.
+    pub const fn index(self) -> u16 {
+        (self.0 & INDEX_MASK) as u16
+    }
+
+    /// Generation counter — bumped when a slot is recycled.
+    pub const fn generation(self) -> u16 {
+        (self.0 >> GENERATION_SHIFT) as u16
+    }
+
+    /// Whether this id can never name a registry entry.
+    pub const fn is_valid(self) -> bool {
+        self.0 != 0
+    }
 }
 
 /// What kind of resource it is.

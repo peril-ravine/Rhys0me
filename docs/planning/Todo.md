@@ -16,8 +16,11 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
 - [x] **M2:** QEMU `no_std` bring-up — boot, UART banner, panic handler,
       linker script, run script — **done 2026-12-02** (`crates/trellis-qemu`,
       aarch64 virt, PL011 UART; banner + panic path verified in QEMU)
-- [ ] **M3:** `resource-core` registry + types + host tests; `ShareGrant`
-      capability vocabulary per ADR
+- [x] **M3:** `resource-core` registry + types + host tests; `ShareGrant`
+      capability vocabulary per ADR — **done 2026-12-02** (64-slot registry,
+      index+generation `ResourceId`s, additive `ShareGrant`s, `authorize()`
+      with presence enforcement, `observe_misbehavior` trust demotion;
+      15 host tests)
 - [ ] **M4:** kernel UART-as-resource, log facade, `KernelError`
 - [ ] **M5:** RP2040 bring-up — board manifest, flash, verify banner/LED
 - [ ] **M6:** docs sync — spec Open Questions, catalog entries, progress docs

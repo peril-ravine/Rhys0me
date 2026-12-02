@@ -5,6 +5,23 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M3 resource-core registry
+
+- `crates/resource-core`: `Registry` (64 resources / 64 grants, fixed
+  arrays, `const fn new()` for static kernel allocation, zero alloc),
+  `Resource` record, `ResourceId` = index+generation packing (gen starts
+  at 1 so id 0 is always invalid), `CapabilitySet` bitset,
+  `ShareGrant` with monotonic `seq` as id+logical timestamp.
+- Semantics per ADR 0001: kernel = `ResourceId::INVALID` (owns
+  kernel resources, may grant anything); grants additive; granter needs
+  `Share` capability or ownership; `authorize()` enforces
+  Present-then-capability; `observe_misbehavior()` is the only trust
+  mutation (demotes one level, `Untrusted` terminal).
+- 15 host tests in `tests/registry.rs` — all pass; clippy clean on host
+  + both bare-metal targets.
+- Deferred as designed: slot recycling/generations beyond 1, grant
+  expiry, per-op presence policy, trust propagation, persistence.
+
 ## 2026-12-02 — M2 QEMU bring-up
 
 - `crates/trellis-qemu`: `no_std`/`no_main` aarch64 bin — naked `_start`
