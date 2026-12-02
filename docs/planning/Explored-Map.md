@@ -5,6 +5,25 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M4 kernel integration
+
+- `trellis-kernel`: `Kernel` (owns `Registry` + `Logger`), `Output`
+  trait (byte sink), `log.rs` with `Level`, fixed-buffer `LineBuf`
+  (`core::fmt::Write`, no alloc), stable log tokens via
+  `error_str`/`trust_str`/`cap_op` — log vocabulary won't churn with
+  enum layout.
+- Every fallible kernel op (`set_presence`, `observe_misbehavior`,
+  `grant`, `revoke`, `authorize`, `register`) logs failures as
+  `ERROR resource=0x… trust=… op=… err=…` — accountability in code.
+- `trellis-qemu`: PL011 implements `Output`; UART registered as first
+  catalog resource (`ResourceType::Device` — new variant added to
+  resource-core for memory-mapped hardware); demo flow registers a
+  client app, shows `grant_missing` then kernel grant → authorized.
+- Verified live in QEMU. Build note: `trellis-qemu` is aarch64-only —
+  thumbv6m workspace builds use `-p resource-core -p trellis-kernel -
+  p hal-rp2040`; host `cargo build/test --workspace` stays green via
+  the stub `main`.
+
 ## 2026-12-02 — M3 resource-core registry
 
 - `crates/resource-core`: `Registry` (64 resources / 64 grants, fixed

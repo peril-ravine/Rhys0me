@@ -21,7 +21,11 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       index+generation `ResourceId`s, additive `ShareGrant`s, `authorize()`
       with presence enforcement, `observe_misbehavior` trust demotion;
       15 host tests)
-- [ ] **M4:** kernel UART-as-resource, log facade, `KernelError`
+- [x] **M4:** kernel UART-as-resource, log facade, `KernelError` —
+      **done 2026-12-02** (`Kernel` wraps Registry + `Logger`; every
+      fallible op logs `resource=… trust=… op=… err=…`; verified live in
+      QEMU — grant_missing logged with trust=nominal, then grant →
+      authorized)
 - [ ] **M5:** RP2040 bring-up — board manifest, flash, verify banner/LED
 - [ ] **M6:** docs sync — spec Open Questions, catalog entries, progress docs
 

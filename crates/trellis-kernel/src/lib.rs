@@ -7,4 +7,14 @@
 
 #![no_std]
 
-extern crate resource_core;
+pub mod kernel;
+pub mod log;
+
+pub use kernel::Kernel;
+
+/// Byte sink the kernel logs and console output through.
+///
+/// Implemented by board/HAL code (PL011 on QEMU, UART0 on RP2040).
+pub trait Output {
+    fn write_str(&mut self, s: &str);
+}

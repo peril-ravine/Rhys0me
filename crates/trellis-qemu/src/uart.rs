@@ -26,6 +26,13 @@ const CR_UARTEN: u32 = 1 << 0; // UART enable
 const CR_TXE: u32 = 1 << 8; // transmit enable
 const CR_RXE: u32 = 1 << 9; // receive enable
 
+/// Kernel output sink — the console *is* the UART resource's write path.
+impl trellis_kernel::Output for Pl011 {
+    fn write_str(&mut self, s: &str) {
+        Pl011::write_str(self, s);
+    }
+}
+
 /// PL011 console. Zero-sized handle — all state lives in hardware.
 pub struct Pl011 {
     base: usize,

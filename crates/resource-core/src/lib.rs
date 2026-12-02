@@ -66,6 +66,8 @@ pub enum ResourceType {
     Network,
     /// Sensors and actuators.
     Sensor,
+    /// Memory-mapped hardware blocks (UART, GPIO, timers).
+    Device,
     /// Applications and services.
     Application,
     /// A user profile — a composite resource (identity, preferences,

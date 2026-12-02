@@ -21,6 +21,11 @@ mod aarch64 {
     use crate::uart;
     use core::arch::asm;
     use core::panic::PanicInfo;
+    use resource_core::{
+        Capability, CapabilitySet, PresenceState, ResourceId, ResourceType, TrustLevel,
+    };
+    use trellis_kernel::log::Level;
+    use trellis_kernel::Kernel;
 
     /// Kernel entry point — first code executed after reset.
     ///
@@ -41,20 +46,75 @@ mod aarch64 {
 
     /// Kernel proper — runs with a valid stack.
     fn kernel_main() -> ! {
-        let console = uart::Pl011::new();
+        let mut console = uart::Pl011::new();
         console.init();
-        console.write_str(
-            "\r\n========================================\r\n\
-             Trellis OS — Zen Zero\r\n\
-             Phase 0 QEMU bring-up (aarch64 virt)\r\n\
-             ========================================\r\n",
-        );
 
-        console.write_str("kernel: idle — resource registry arrives in M3/M4\r\n");
+        let mut kernel = Kernel::new(&mut console);
+        kernel.log(Level::Info, "Trellis OS — Zen Zero");
+        kernel.log(Level::Info, "Phase 0 QEMU bring-up (aarch64 virt)");
+        kernel.log(Level::Info, "resource registry online");
 
+        // The console UART becomes the first catalog resource: a Device
+        // offering Write, Nominal trust, kernel-owned.
+        let write_only = CapabilitySet::EMPTY.with(Capability::Write);
+        let uart_id = match kernel.register(
+            ResourceType::Device,
+            write_only,
+            TrustLevel::Nominal,
+            PresenceState::Present,
+            ResourceId::INVALID,
+        ) {
+            Ok(id) => id,
+            Err(_) => halt(&mut kernel, "fatal: uart resource registration failed"),
+        };
+        kernel.log(Level::Info, "resource registered: uart0 (device, nominal)");
+
+        // A client application resource — the unprivileged actor in the
+        // grant demo below.
+        let client = match kernel.register(
+            ResourceType::Application,
+            CapabilitySet::EMPTY,
+            TrustLevel::Nominal,
+            PresenceState::Present,
+            ResourceId::INVALID,
+        ) {
+            Ok(id) => id,
+            Err(_) => halt(&mut kernel, "fatal: client resource registration failed"),
+        };
+
+        // Unauthorized write attempt — must fail and log the resource's
+        // trust level (accountability principle).
+        let _ = kernel.authorize(client, uart_id, Capability::Write);
+
+        // Kernel grants the client write access over the UART.
+        if kernel
+            .grant(ResourceId::INVALID, client, uart_id, write_only)
+            .is_err()
+        {
+            halt(&mut kernel, "fatal: grant failed");
+        }
+        kernel.log(Level::Info, "grant recorded: uart-client -> uart0 write");
+
+        // Now the same operation succeeds.
+        match kernel.authorize(client, uart_id, Capability::Write) {
+            Ok(()) => kernel.log(Level::Info, "uart-client authorized: write ok"),
+            Err(_) => kernel.log(Level::Error, "unexpected: authorized write denied"),
+        }
+
+        kernel.log(Level::Info, "kernel idle");
         loop {
             // SAFETY: wfe is always safe; just halts until an event.
             unsafe { asm!("wfe", options(nomem, nostack)) };
+        }
+    }
+
+    /// Log a fatal message and halt — used instead of unwrap/expect in
+    /// kernel paths (guide.md §Safety).
+    fn halt(kernel: &mut Kernel, msg: &str) -> ! {
+        kernel.log(Level::Error, msg);
+        loop {
+            // SAFETY: wfi halts the core until interrupt; safe here.
+            unsafe { asm!("wfi", options(nomem, nostack)) };
         }
     }
 
