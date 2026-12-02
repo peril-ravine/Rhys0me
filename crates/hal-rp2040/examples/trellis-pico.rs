@@ -15,6 +15,10 @@
 #![cfg_attr(all(target_arch = "arm", target_os = "none"), no_main)]
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
+#[path = "trellis-pico/manifest.rs"]
+mod manifest;
+
+#[cfg(all(target_arch = "arm", target_os = "none"))]
 mod firmware {
     use embedded_hal::digital::OutputPin;
     use hal::clocks::init_clocks_and_plls;
@@ -111,32 +115,16 @@ mod firmware {
         kernel.log(Level::Info, "Phase 0 RP2040 bring-up (Pico)");
         kernel.log(Level::Info, "resource registry online");
 
-        // Board manifest — first catalog entry: hardware present at
-        // fixed addresses, declared with capabilities + trust.
+        // Board manifest — declarative catalog (ADR 0002): uart0 + led
+        // register from data; uart0's driver publishes its id.
         let rw = CapabilitySet::EMPTY
             .with(Capability::Read)
             .with(Capability::Write);
-        let uart_id = match kernel.register(
-            ResourceType::Device,
-            rw,
-            TrustLevel::Nominal,
-            PresenceState::Present,
-            ResourceId::INVALID,
-        ) {
-            Ok(id) => id,
-            Err(_) => halt(&mut kernel, "fatal: uart resource registration failed"),
-        };
-        let led_id = match kernel.register(
-            ResourceType::Device,
-            CapabilitySet::EMPTY.with(Capability::Write),
-            TrustLevel::Nominal,
-            PresenceState::Present,
-            ResourceId::INVALID,
-        ) {
-            Ok(id) => id,
-            Err(_) => halt(&mut kernel, "fatal: led resource registration failed"),
-        };
-        kernel.log(Level::Info, "board manifest: uart0 + led registered");
+        kernel.register_manifest(crate::manifest::BOARD_MANIFEST);
+        let uart_id = crate::manifest::uart0_id();
+        if !uart_id.is_valid() {
+            halt(&mut kernel, "fatal: manifest produced no uart0");
+        }
 
         // Client actor + grant demo, same shape as QEMU.
         let client = match kernel.register(
@@ -177,7 +165,6 @@ mod firmware {
         }
 
         kernel.log(Level::Info, "kernel idle — registry holds uart0 + led");
-        let _ = (uart_id, led_id); // ids logged via registry; kept for M6
         loop {
             cortex_m::asm::wfi();
         }

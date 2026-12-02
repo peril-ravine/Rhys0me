@@ -25,6 +25,10 @@ mod virtio_hal;
 mod virtio_blk;
 
 #[cfg(target_arch = "aarch64")]
+#[path = "manifest.rs"]
+mod manifest;
+
+#[cfg(target_arch = "aarch64")]
 mod aarch64 {
     use crate::uart;
     use core::arch::asm;
@@ -106,20 +110,9 @@ mod aarch64 {
     /// Fresh-boot path: register the demo resources, the storage
     /// resource backing snapshots, then persist the registry.
     fn run_demo(kernel: &mut Kernel, blk: Option<&mut crate::virtio_blk::BlkDevice>) {
-        // The console UART becomes the first catalog resource: a Device
-        // offering Write, Nominal trust, kernel-owned.
-        let write_only = CapabilitySet::EMPTY.with(Capability::Write);
-        let uart_id = match kernel.register(
-            ResourceType::Device,
-            write_only,
-            TrustLevel::Nominal,
-            PresenceState::Present,
-            ResourceId::INVALID,
-        ) {
-            Ok(id) => id,
-            Err(_) => halt(kernel, "fatal: uart resource registration failed"),
-        };
-        kernel.log(Level::Info, "resource registered: uart0 (device, nominal)");
+        // Board catalog comes from the manifest (ADR 0002): uart0 is
+        // always present; blk0 joins only when the device probed.
+        kernel.register_manifest(crate::manifest::BOARD_MANIFEST);
 
         // A client application resource — the unprivileged actor in the
         // grant demo below.
@@ -133,6 +126,19 @@ mod aarch64 {
             Ok(id) => id,
             Err(_) => halt(kernel, "fatal: client resource registration failed"),
         };
+
+        // uart0 is the manifest's only Device — recover its id for the
+        // grant demo (the registry stores no names yet).
+        let uart_id = kernel
+            .registry
+            .iter()
+            .find(|r| r.rtype == ResourceType::Device)
+            .map(|r| r.id);
+        let uart_id = match uart_id {
+            Some(id) => id,
+            None => halt(kernel, "fatal: manifest produced no uart0"),
+        };
+        let write_only = CapabilitySet::EMPTY.with(Capability::Write);
 
         // Unauthorized write attempt — must fail and log the resource's
         // trust level (accountability principle).
@@ -153,21 +159,10 @@ mod aarch64 {
             Err(_) => kernel.log(Level::Error, "unexpected: authorized write denied"),
         }
 
-        // The snapshot block device is itself a Storage resource.
+        // The snapshot block device joins the catalog via the storage
+        // manifest — only when the probe found hardware.
         if blk.is_some() {
-            let rw = CapabilitySet::EMPTY
-                .with(Capability::Read)
-                .with(Capability::Write);
-            match kernel.register(
-                ResourceType::Storage,
-                rw,
-                TrustLevel::Nominal,
-                PresenceState::Present,
-                ResourceId::INVALID,
-            ) {
-                Ok(_) => kernel.log(Level::Info, "resource registered: blk0 (storage, nominal)"),
-                Err(_) => kernel.log(Level::Error, "storage resource registration failed"),
-            }
+            kernel.register_manifest(crate::manifest::STORAGE_MANIFEST);
 
             if let Some(b) = blk {
                 let _ = kernel.save_snapshot(b);

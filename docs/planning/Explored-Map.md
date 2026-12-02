@@ -193,3 +193,23 @@ lives, and anything a future reader needs to know.
   fixed in `_start`.
 - Verified: boot 1 saves gen=1, boot 2 restores `res=3 grants=1`, grant
   still authorizes; 24 host tests; all targets build; clippy/fmt clean.
+
+## 2026-12-02 — P1-2 catalog manifest
+
+- `trellis-kernel/src/manifest.rs`: `ManifestEntry` (name,
+  compatible, rtype, caps, trust, presence, `param`, `driver`) +
+  `DriverInit` fn-pointer type + `Kernel::register_manifest` — per-entry
+  failures logged, don't abort the manifest. `register_only` driver for
+  devices needing nothing beyond the declared record.
+- QEMU: `src/manifest.rs` — `BOARD_MANIFEST` (uart0/pl011) always,
+  `STORAGE_MANIFEST` (blk0/virtio) only when probe succeeds. Fresh-boot
+  log now shows `manifest: uart0 (qemu,pl011) -> resource 0`.
+- RP2040: `examples/trellis-pico/manifest.rs` (loaded via `#[path]` —
+  cargo treats any `.rs` directly in `examples/` as an example target,
+  so manifest lives in a subdirectory). uart0 driver publishes its id
+  through `AtomicU32` since the registry stores no names; `led` uses
+  `register_only`.
+- Host tests: `trellis-kernel/tests/manifest.rs` — all-entries
+  registration, failing-driver isolation, driver-sees-entry check.
+- Verified: QEMU fresh boot registers via manifest, snapshot restore
+  unchanged; 28 host tests; all targets build; clippy/fmt clean.

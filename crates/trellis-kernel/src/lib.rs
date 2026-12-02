@@ -9,6 +9,7 @@
 
 pub mod kernel;
 pub mod log;
+pub mod manifest;
 
 pub use kernel::Kernel;
 

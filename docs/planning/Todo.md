@@ -51,7 +51,14 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       QEMU virtio-blk via virtio-drivers 0.13 on `virtio-mmio` slots
       0–31, DMA arena in `.bss`; state verified surviving QEMU restart —
       `snapshot restored: res=3 grants=1`; 24 host tests)
-- [ ] P1-2: catalog manifest (data-driven registration, both targets)
+- [x] P1-2: catalog manifest (data-driven registration, both targets)
+      — **done 2026-12-02** (`trellis-kernel/manifest.rs`: `ManifestEntry`
+      + `DriverInit` fn-pointer binding + `Kernel::register_manifest`;
+      `register_only` driver for record-only devices. QEMU:
+      `BOARD_MANIFEST` (uart0) + `STORAGE_MANIFEST` (blk0, applied only
+      when probe succeeds). RP2040: `examples/trellis-pico/manifest.rs`
+      (uart0 + led; uart driver publishes its id via atomic for the
+      grant demo). Verified live in QEMU; 3 new host tests)
 - [ ] P1-3: real time (PL031 RTC, timestamps on grants/logs)
 - [ ] P1-4: trust in anger (driver-reported degradation, hostile input)
 - [ ] P1-5: actor reputation port (`resource-core/reputation.rs`)
