@@ -33,6 +33,18 @@ from the Trellis platform's code guide.
 Convention: historical work → `Explored-Map.md`, postponed → `Deferred.md`,
 current → `Roadmap.md`/`Todo.md`.
 
+## Build & Run
+
+- Host checks: `cargo test`, `cargo clippy --workspace --all-targets`,
+  `cargo fmt --all -- --check`.
+- QEMU: `cargo run -p trellis-qemu --target aarch64-unknown-none` —
+  banner + panic path over serial (runner configured in
+  `.cargo/config.toml`).
+- RP2040: `cargo build -p hal-rp2040 --example trellis-pico --target
+  thumbv6m-none-eabi`; flash with `picotool load -v
+  target/thumbv6m-none-eabi/debug/examples/trellis-pico` (or probe-rs).
+  Console is UART0 on GP0/GP1 @ 115200 8N1; LED on GP25.
+
 ## Language & Environment
 
 - **Rust**, `no_std` for kernel and bare-metal targets.

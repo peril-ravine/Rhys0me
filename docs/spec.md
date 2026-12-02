@@ -166,6 +166,11 @@ Structure: generic resource-type drivers + per-board manifests declaring
 which instances are present, at what addresses/IRQs, with what quirks. The
 catalog maps *resource type* → *driver* → *board instances*.
 
+Phase 0's first real entries (in code, not yet a formal manifest format):
+QEMU `aarch64-virt` PL011 UART (`crates/trellis-qemu`) and RP2040 Pico
+UART0 + LED (`crates/hal-rp2040` board manifest in the firmware) — both
+registered as `Device` resources, `Nominal` trust, `Present` presence.
+
 Precedents to study: Linux driver model (probe/remove lifecycle, device
 tree), Zephyr devicetree (hardware description separate from driver code),
 Fuchsia drivers (driver-as-process serving resources over IPC).
@@ -234,7 +239,9 @@ resource. One afternoon of work, mostly software.
 - ~~How trust levels propagate through shared resources.~~ (mechanism
   deferred; direction confirmed — taint flows to dependents)
 - Persistence format for the resource registry.
-- Which board to target first for Phase 0 (RP2040 Pico is the leading candidate — cheap, well-documented, Rust `embedded-hal` support).
+- ~~Which board to target first for Phase 0~~ **Resolved** — RP2040 Pico;
+  firmware builds for `thumbv6m-none-eabi` (`crates/hal-rp2040`).
+  Hardware flash verification still pending.
 - ~~Whether the resource model is object-oriented, capability-based, or actor-based.~~
   **Resolved** — capability-flavored registry; see
   [decisions/0001-resource-model.md](planning/decisions/0001-resource-model.md).

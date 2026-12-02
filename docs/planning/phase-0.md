@@ -137,16 +137,20 @@ instances.
 
 ## Verification
 
-- [ ] `cargo test` — host tests for `resource-core` (registry, grants,
-      presence/trust invariants)
-- [ ] `cargo build --target thumbv6m-none-eabi` + QEMU target;
+Status as of M6 (2026-12-02):
+
+- [x] `cargo test` — host tests for `resource-core` (15 tests: registry,
+      grants, presence/trust invariants)
+- [x] `cargo build --target thumbv6m-none-eabi` + QEMU target;
       `cargo clippy` clean; `cargo fmt --check`
-- [ ] QEMU: banner over serial, panic path exercised
-- [ ] Pico: banner over UART, LED resource toggleable
-- [ ] No `unwrap`/`expect` in kernel paths; every `unsafe` has
+- [x] QEMU: banner over serial, panic path exercised
+- [ ] Pico: banner over UART, LED resource toggleable — **blocked on
+      hardware** (no Pico attached, no picotool/probe-rs installed)
+- [x] No `unwrap`/`expect` in kernel paths; every `unsafe` has
       `// SAFETY:` comment
-- [ ] "Done means verified": each milestone exercised end-to-end before
-      advancing (per working agreements)
+- [x] "Done means verified": each milestone exercised end-to-end before
+      advancing (per working agreements) — except M5's hardware half,
+      explicitly deferred pending a Pico
 
 ## Risks / Considerations
 

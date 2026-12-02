@@ -5,6 +5,19 @@ lives, and anything a future reader needs to know.
 
 ---
 
+## 2026-12-02 — M6 docs sync / Phase 0 review
+
+- `spec.md`: Phase 0 catalog entries noted under Driver/Resource Catalog
+  (QEMU PL011 + Pico UART0/LED as `Device`/`Nominal`/`Present`);
+  board-target open question resolved (RP2040 Pico).
+- `guide.md`: added Build & Run section (host checks, QEMU runner,
+  RP2040 build/flash commands).
+- `phase-0.md`: verification checklist annotated — everything green
+  except Pico-on-hardware (blocked: no Pico, no picotool/probe-rs).
+- Phase 0 software scope is **complete**: registry vocabulary identical
+  on QEMU and RP2040 targets; the only outstanding item is flashing the
+  Pico and eyeballing the banner/LED.
+
 ## 2026-12-02 — M5 RP2040 bring-up (software verified; hardware pending)
 
 - `crates/hal-rp2040`: real firmware at

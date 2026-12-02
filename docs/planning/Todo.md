@@ -32,7 +32,10 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       `0x10000000`, vectors @ `0x10000100`). **Hardware verify pending:**
       needs a Pico + `picotool`/`probe-rs` — see "Acquire Raspberry Pi
       Pico" below.
-- [ ] **M6:** docs sync — spec Open Questions, catalog entries, progress docs
+- [x] **M6:** docs sync — spec Open Questions, catalog entries, progress
+      docs — **done 2026-12-02** (spec catalog notes Phase 0 entries;
+      board-target question resolved; guide.md gained Build & Run;
+      phase-0.md verification checklist annotated)
 
 ## Parallel / unblocked
 
