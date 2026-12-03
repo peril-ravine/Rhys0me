@@ -306,3 +306,18 @@ lives, and anything a future reader needs to know.
   picotool/probe-rs; reputation snapshot persistence and threshold
   enforcement deferred; naming/discovery, trust-propagation mechanism,
   PCIe hotplug all Phase 2.
+
+## 2026-12-03 — P2-0 design spike → ADR 0005
+
+- Verified on stable Rust: `x86_64-unknown-uefi` target exists; minimal
+  `no_std` `efi_main` compiles (3 KiB EFI app). `uefi` crate 0.35 is
+  `#![no_std]` with optional alloc, `qemu` feature (qemu-exit + panic
+  handler + debugcon), `uefi-raw` bindings.
+- ADR 0005 decisions: UEFI application boot (one path for QEMU/OVMF +
+  Flex 5 USB); registry kernel-resident, syscall-mediated (uniform
+  across MCU/x86 targets, unforgeable ResourceId tokens); per-process
+  address spaces with shared kernel half; cooperative scheduler +
+  `int`-gate syscall ABI first; user binaries as static no_std ELFs on
+  virtio-blk.
+- Deferred.md updated: drivers-as-services → P2-3 evaluation; PCIe
+  hotplug → P2-4; naming/discovery → P2-6.

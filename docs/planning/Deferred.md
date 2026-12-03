@@ -21,7 +21,9 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 - **Gossip / federation message envelope** — Phase 3+; vocabulary borrow
   from platform `GossipMessage` constants when needed.
 - **Driver hosting model validation on capable targets** — drivers-as-
-  services vs in-process per-target; Phase 1/2 question.
+  services vs in-process per-target; **evaluation scheduled at P2-3**
+  per [ADR 0005](decisions/0005-userspace-and-x86-64.md) (registry stays
+  kernel-resident; processes reach it via syscall gate).
 - **Restorative-justice policy layer** — vision concept from
   `TrellisOS.md`; maps onto existing primitives: misbehavior opens a
   `RestorativeCase` (registry record), affected parties = enumerable
@@ -56,7 +58,7 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 
 ## Open spec questions (not yet deferred to a phase)
 
-- Resource naming and discovery scheme
+- Resource naming and discovery scheme — scheduled P2-6
 - How user-selectable metaphors map onto the common resource model
 - Restorative justice for irreversible operations (deletion) — the hard
   edge case of the RJ policy layer above; needs the case machinery first
@@ -64,6 +66,7 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 - **Hardware-driven presence transitions** — P1-4 milestone item,
   blocked on QEMU virt: PL011 and virtio-mmio devices are sysbus and
   cannot be `device_del`'d. Real path = PCIe hotplug (`virtio-blk-pci`
-  on the pciehp controller) which needs a virtio-pci driver — Phase 2
-  (x86-64 bring-up) scope. Until then presence changes are API-driven
-  (`set_presence`) only.
+  on the pciehp controller) — **scheduled at P2-4** per
+  [ADR 0005](decisions/0005-userspace-and-x86-64.md) once PCI +
+  virtio-pci drivers exist on x86-64. Until then presence changes are
+  API-driven (`set_presence`) only.
