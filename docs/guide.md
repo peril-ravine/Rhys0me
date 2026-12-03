@@ -60,9 +60,13 @@ current → `Roadmap.md`/`Todo.md`.
   hotplug: `device_del`/`device_add` on the QEMU monitor drive real
   `Present`/`Absent` transitions (the run script does this
   automatically ~12 s after boot; `TRELLIS_HOTPLUG=0` skips it).
-  The kernel log also mirrors to a GOP text console (font8x8 @2x)
-  for real-hardware bring-up — `crates/trellis-x86/make-usb.sh`
-  builds a bootable USB image (`target/trellis-os-usb.img`).
+  The kernel log also mirrors to a GOP text console (font8x8 @2x,
+  row-major — see `font8x8.rs`) with a trellis-mark boot splash —
+  `crates/trellis-x86/make-usb.sh` builds a bootable USB image
+  (`target/trellis-os-usb.img`), verified booting on the Lenovo
+  Flex 5. PCI scans are bounded by the firmware's MCFG bus range —
+  required on real hardware, whose ECAM window is smaller than
+  QEMU's.
 
 ## Language & Environment
 

@@ -222,7 +222,7 @@ its restored `hw_id`.
 **Exit:** ✅ presence transitions are hardware-driven on QEMU; the
 `set_presence`-only limitation is gone on x86-64.
 
-### Milestone P2-5 — Flex 5 USB bring-up (software prep ✅, hardware pending)
+### Milestone P2-5 — Flex 5 USB bring-up ✅ (hardware-verified)
 
 - Flash/build a UEFI-bootable Trellis USB image; boot on the real
   Lenovo Flex 5.
@@ -252,19 +252,34 @@ its restored `hw_id`.
   full kernel boot, ring-3 processes, clean idle. Persistence is
   offline there by design (no virtio-blk on real hw yet).
 
-**Remaining (needs the physical laptop):**
+**Hardware-verified on the Lenovo Flex 5:** boots from USB, trellis
+logo splash + full kernel log to `INFO kernel idle`, ring-3
+processes run, real PCI hardware enumerated. First boot exposed
+three bugs, all fixed (`f506b66`):
 
-- Flash the image (`sudo dd if=target/trellis-os-usb.img of=/dev/sdX
-  bs=4M`), boot the Flex 5 from USB, confirm the GOP banner + log.
-- Real-hardware unknowns to observe on first boot: whether the
-  firmware's GOP mode is driveable (BltOnly would fall back to
-  serial), whether COM1 exists (likely not — GOP is the console),
-  which PCI devices enumerate, and what storage path is feasible
-  (AHCI/NVMe driver is real work — persistence may stay offline
-  this milestone).
+- **Transposed font** — `font8x8.rs` is row-major but `draw_glyph`
+  read it column-major; every glyph was mirrored-rotated ("sideways
+  text", letter tops left). Never a panel-rotation issue.
+- **MCFG-bounded scan** — PCI scans covered all 256 buses while ECAM
+  is mapped only for the firmware's bus range; reads past it
+  page-faulted on the Flex 5's smaller window. `pci::init` now takes
+  the `EcamRegion` and all scans use `bus_range()`.
+- **GOP-invisible diagnostics** — `write_hex` bypassed the GOP
+  console; fault registers now reach the screen.
 
-**Exit:** Trellis boots on the Flex 5 from USB, registers real
-hardware, persists state, and has one working output path.
+Plus `4e7c0c0`: RGB565 boot splash (trellis mark, ImageMagick
+pre-convert, `include_bytes!`) + `docs/brand/` source PNGs, and
+memmap `MAX_REGIONS` 256→512 for real firmware maps. A compile-time
+`TRELLIS_GOP_ROT` hook remains for genuine panel quirks (unused).
+
+**Still open:** persistence on real hardware — no AHCI/NVMe driver
+yet, so the registry boots fresh each boot (same as the QEMU
+usb-storage run). Keyboard/input and storage drivers are the
+honest remainder; candidates for P2-6 scope or a P2-5.5 milestone.
+
+**Exit:** ✅ boots on the Flex 5 from USB with a working output
+path (GOP) and real hardware registered; persistence deferred —
+no block driver exists for the laptop's storage yet.
 
 ### Milestone P2-6 — Naming/discovery + Phase 2 review
 
