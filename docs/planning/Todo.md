@@ -89,6 +89,9 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       enforced. Axes kept separate per ADR 0001. 18 new host tests
       porting the PHP scoring cases; reputation not yet persisted —
       rebuilt from events, snapshot integration deferred)
+- [ ] P2-0: design spike — x86-64 boot strategy, registry residency,
+      process memory model, scheduler policy → ADR 0005
+      ([phase-2.md](phase-2.md), pending approval)
 - [x] P1-6: Phase 1 review & docs sync
       — **done 2026-12-03** (spec Open Questions synced — only naming/
       discovery remains, marked Phase 2; trust-propagation mechanism
