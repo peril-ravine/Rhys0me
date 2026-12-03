@@ -121,21 +121,59 @@ space`), makes `int 0x80` syscalls, gets the registry count, exits
 `code=42`; kernel survives and continues to idle. Verified live on
 QEMU/OVMF; snapshot persistence unaffected.
 
-### Milestone P2-3 — IPC, scheduler, capability flow
+### Milestone P2-3 — IPC, scheduler, capability flow ✅ DONE
 
-- Syscall surface for the resource model: register/enumerate,
-  `authorize`-check, `observe_misbehavior`, snapshot save — all
-  mediated kernel-side per the P2-0 residency decision.
-- Grant records record the *process* as actor — reputation axis finally
-  has real non-kernel actors.
-- Second process + cooperative scheduler; audit trail shows
-  per-process operations.
-- **Drivers-as-services evaluation:** can a driver run as a process
-  serving resources over IPC without breaking trust accounting? Output
-  is a decision note, not necessarily code.
+Landed:
 
-**Exit:** two processes share the kernel-mediated registry; grants,
-reputation, and audit all attribute operations to process actors.
+- **Syscall ABI v1** (`syscall.rs`) — kernel-resident registry stays
+  the only interface, now mutable through a raw `Kernel` pointer
+  (safe: the kernel frame is suspended inside `enter_user` for the
+  whole gate). Calls: exit, write, reg_count, **yield**, reg_enum
+  (packed id/rtype/trust/presence), register, authorize, misbehave,
+  snapshot_request, get_pid.
+- **Process = Application resource.** `kernel_main` registers one
+  `Application` per slot before `run_all`; its `ResourceId` is the
+  actor id — authorize/grant/misbehavior all attribute to the
+  *process*, and reputation penalties land on it.
+- **Two processes, cooperative scheduler** (`user.rs`) — disjoint
+  1 MiB image slots (0x2000000/0x4000000), per-process stacks,
+  round-robin on yield/exit/fault. **Real context switch:** SYS_YIELD
+  snapshots the full ring-3 context (GateFrame → `UserCtx`) and
+  `enter_user_ctx` resumes mid-instruction — outputs genuinely
+  interleave.
+- **Capability enforcement proven live:** a process with no grant
+  gets `grant_missing` on uart0 write (kernel-side ERROR log names
+  the resource + trust); process-registered resources are capped at
+  `Nominal`/`Present` — trust is earned, not asserted.
+- **Audit:** every mediated op flows through `Kernel`'s logging path
+  (authorize failures, grant decisions with grantee rep tier,
+  misbehavior demotions) — per-process attribution via the pid.
+- **Snapshot on request:** SYS_SNAPSHOT_REQ defers to post-`run_all`
+  so `kernel_main` can reach the blk device — verified gen=2/3 saves.
+
+**Drivers-as-services evaluation (decision note):** keep drivers
+in-process for now. The manifest/`DriverInit` binding already gives
+each driver a registry identity and ops surface; moving a driver to a
+ring-3 service would need (a) a stable IPC ABI for resource ops,
+(b) DMA-safe buffer passing, and (c) a story for trust attribution
+(driver-as-actor already works via its resource id). None of these
+block Phase 2 goals — revisit when a driver needs isolation (e.g. a
+crash-prone third-party driver) or when federation needs drivers on
+peer devices. In-process stays the default per ADR 0001.
+
+**Known limitations (documented, not hidden):**
+
+- Shared CR3 — U/S pages are visible to *all* processes; isolation
+  is disjoint-range convention. Per-process page tables land with
+  scheduler hardening.
+- Process resources accumulate in snapshots across reboots (no
+  teardown/GC yet) — registration failure degrades gracefully to
+  fewer slots, but a registry `remove`/reap path is owed.
+- `KERNEL_PTR`'s `'static` lifetime is a contained lie — valid
+  exactly while gates can fire.
+
+**Exit:** ✅ two processes share the kernel-mediated registry;
+grants, reputation, and audit attribute operations to process actors.
 
 ### Milestone P2-4 — PCI, virtio-pci, real presence transitions
 

@@ -1,35 +1,86 @@
-//! Syscall ABI v0 dispatch — reached via the `int 0x80` gate
+//! Syscall ABI v1 dispatch — reached via the `int 0x80` gate
 //! (ADR 0005: cooperative + `int`-gate first; `syscall` MSRs later).
 //!
 //! Convention (matches `user-demo`):
 //!   rax = call number, rdi/rsi/rdx = args, return value in rax.
-//!   0 = exit(code in rdi)     → kills the process, kernel resumes
+//!   0 = exit(code in rdi)
 //!   1 = write(buf=rdi, len=rsi) to the kernel console
-//!   2 = registry resource count (kernel-mediated query)
+//!   2 = registry resource count
+//!   3 = yield — reschedule to the next ready process
+//!   4 = reg_enum(index=rdi) → packed resource info in rax
+//!   5 = register(rtype=rdi, caps_mask=rsi) → ResourceId raw in rax
+//!   6 = authorize(resource_id=rdi, caps_mask=rsi) → 0 / error code
+//!   7 = misbehave(resource_id=rdi) → observe_misbehavior, → 0 / err
+//!   8 = snapshot_request() → kernel saves a snapshot after run_all
+//!   9 = get_pid() → current process's ResourceId raw in rax
 //!
-//! The kernel registry stays kernel-resident — ring 3 can only ask
-//! questions through these mediated calls; `ResourceId`s are never
-//! handed out.
+//! The kernel registry stays kernel-resident (ADR 0005): ring 3 can
+//! only reach it through these mediated calls. `ResourceId`s ARE now
+//! handed out — they're generation-checked handles, and every use is
+//! re-authorized kernel-side, so a forged id just fails lookup.
+//!
+//! Actor attribution: the running process's registry id (its
+//! `Application` resource, registered by `kernel_main` before
+//! `run_all`) is the holder/granter on every mediated operation —
+//! grants, denials, and reputation all attribute to the *process*,
+//! not to a shared kernel identity.
 
 use crate::idt::GateFrame;
 use crate::{console, uart16550, user};
 use core::slice;
+use resource_core::{Capability, CapabilitySet, KernelError, ResourceId, ResourceType};
+use trellis_kernel::Kernel;
 
-/// Raw pointer to the kernel `Registry`, installed by `kernel_main`
-/// after `Kernel::new`. The registry is only *read* here (resource
-/// count), and the kernel is suspended inside `enter_user` for the
-/// whole syscall — no mutation can race the read.
-static mut REGISTRY_PTR: *const resource_core::Registry = core::ptr::null();
+/// Raw pointer to the live `Kernel`, installed by `kernel_main`
+/// before `user::run_all`. Every syscall runs while the kernel's own
+/// frame is suspended inside `enter_user` — single-threaded, no
+/// mutation can race. `'static` is a deliberate lie contained to
+/// this pointer: the real borrow lives in `kernel_main`'s frame and
+/// is valid for exactly the window in which gates can fire.
+static mut KERNEL_PTR: *mut Kernel<'static> = core::ptr::null_mut();
 
-/// Install the registry pointer for syscall queries.
-pub fn set_registry(reg: &resource_core::Registry) {
-    // SAFETY: pointer is stored once at boot before any gate can run;
-    // the referent (kernel.registry) outlives the kernel.
-    unsafe { REGISTRY_PTR = reg };
+/// Set by SYS_SNAPSHOT_REQ; `kernel_main` drains it after `run_all`.
+static mut SNAPSHOT_REQUESTED: bool = false;
+
+/// Install the kernel pointer for syscall mediation.
+pub fn set_kernel(kernel: &mut Kernel) {
+    // SAFETY: stored once before any gate can run; referent
+    // (kernel_main's `kernel`) outlives every user process.
+    unsafe { KERNEL_PTR = kernel as *mut Kernel<'_> as *mut Kernel<'static> };
+}
+
+/// Drain the snapshot-request flag (kernel_main, post-run_all).
+pub fn take_snapshot_request() -> bool {
+    // SAFETY: only the gate path sets it; read after all processes
+    // are dead — no concurrency.
+    unsafe {
+        let v = SNAPSHOT_REQUESTED;
+        SNAPSHOT_REQUESTED = false;
+        v
+    }
+}
+
+fn kernel() -> Option<&'static mut Kernel<'static>> {
+    // SAFETY: see KERNEL_PTR docs — non-null after set_kernel, and
+    // the referent is alive for the whole user phase.
+    unsafe {
+        let p = KERNEL_PTR;
+        if p.is_null() {
+            None
+        } else {
+            Some(&mut *p)
+        }
+    }
+}
+
+/// Current process id as a registry handle; INVALID in kernel
+/// context (shouldn't happen on the gate path).
+fn pid() -> ResourceId {
+    ResourceId(user::current_pid() as u32)
 }
 
 /// Kernel entry point for every `int 0x80`. Returns 0 to iret back to
-/// ring 3, 1 to abandon the process (SYS_EXIT).
+/// ring 3, 1 to abandon the current context (exit / yield / fault).
 pub fn dispatch(f: &mut GateFrame) -> u64 {
     match f.rax {
         0 => {
@@ -42,6 +93,39 @@ pub fn dispatch(f: &mut GateFrame) -> u64 {
         }
         2 => {
             f.rax = sys_reg_count();
+            0
+        }
+        3 => {
+            // Yield: snapshot the user context for later resume,
+            // return success to it, then abandon to the scheduler.
+            f.rax = 0;
+            user::note_yield(f);
+            1
+        }
+        4 => {
+            f.rax = sys_reg_enum(f.rdi);
+            0
+        }
+        5 => {
+            f.rax = sys_register(f.rdi, f.rsi);
+            0
+        }
+        6 => {
+            f.rax = sys_authorize(f.rdi, f.rsi);
+            0
+        }
+        7 => {
+            f.rax = sys_misbehave(f.rdi);
+            0
+        }
+        8 => {
+            // SAFETY: flag write races nothing — kernel suspended.
+            unsafe { SNAPSHOT_REQUESTED = true };
+            f.rax = 0;
+            0
+        }
+        9 => {
+            f.rax = user::current_pid();
             0
         }
         _ => {
@@ -70,14 +154,134 @@ fn sys_write(ptr: u64, len: u64) -> u64 {
 }
 
 fn sys_reg_count() -> u64 {
-    // SAFETY: set_registry ran before user mode was entered; the
-    // pointer is non-null and the registry is immutable during the
-    // syscall (kernel suspended in enter_user).
-    unsafe {
-        let p = REGISTRY_PTR;
-        if p.is_null() {
-            return u64::MAX;
+    match kernel() {
+        Some(k) => k.registry.iter().count() as u64,
+        None => u64::MAX,
+    }
+}
+
+/// Pack one registry entry for ring 3: rax =
+///   bits[31:0]  ResourceId raw (generation-checked handle)
+///   bits[39:32] ResourceType as u8
+///   bits[47:40] TrustLevel as u8
+///   bits[55:48] PresenceState as u8
+/// Returns u64::MAX for an out-of-range index.
+fn sys_reg_enum(index: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let Some(r) = k.registry.iter().nth(index as usize) else {
+        return u64::MAX;
+    };
+    r.id.0 as u64
+        | ((r.rtype as u64) << 32)
+        | ((r.trust as u64) << 40)
+        | ((r.presence as u64) << 48)
+}
+
+/// Process-initiated registration. Policy: a process may register
+/// resources it will OWN, but cannot claim trust above `Nominal` or
+/// presence other than `Present` — trust is earned via behavior, not
+/// asserted by the requester. caps_mask bits: 1=Read 2=Write 4=Exec
+/// 8=Share.
+fn sys_register(rtype: u64, caps_mask: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let Ok(rt) = rtype_u8(rtype) else {
+        return u64::MAX;
+    };
+    let caps = caps_set(caps_mask);
+    match k.register(
+        rt,
+        caps,
+        resource_core::TrustLevel::Nominal,
+        resource_core::PresenceState::Present,
+        pid(),
+    ) {
+        Ok(id) => id.0 as u64,
+        Err(_) => u64::MAX,
+    }
+}
+
+fn rtype_u8(v: u64) -> Result<ResourceType, ()> {
+    // SAFETY-FREE enum decode: only the listed discriminants exist;
+    // anything else is rejected before the cast.
+    Ok(match v {
+        0 => ResourceType::Compute,
+        1 => ResourceType::Memory,
+        2 => ResourceType::Storage,
+        3 => ResourceType::Network,
+        4 => ResourceType::Sensor,
+        5 => ResourceType::Device,
+        6 => ResourceType::Application,
+        7 => ResourceType::User,
+        8 => ResourceType::Driver,
+        9 => ResourceType::Clock,
+        _ => return Err(()),
+    })
+}
+
+/// caps_mask → CapabilitySet. Unknown bits ignored.
+fn caps_set(mask: u64) -> CapabilitySet {
+    let mut s = CapabilitySet::EMPTY;
+    if mask & 1 != 0 {
+        s = s.with(Capability::Read);
+    }
+    if mask & 2 != 0 {
+        s = s.with(Capability::Write);
+    }
+    if mask & 4 != 0 {
+        s = s.with(Capability::Execute);
+    }
+    if mask & 8 != 0 {
+        s = s.with(Capability::Share);
+    }
+    s
+}
+
+/// Authorize the *current process* for every capability bit set in
+/// caps_mask on `resource_id`. All must pass → 0; first failure
+/// returns its KernelError code.
+fn sys_authorize(resource_id: u64, caps_mask: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let id = ResourceId(resource_id as u32);
+    if !id.is_valid() || caps_mask == 0 {
+        return err_code(KernelError::UnknownResource);
+    }
+    let mut mask = caps_mask;
+    while mask != 0 {
+        let bit = mask & mask.wrapping_neg();
+        mask &= mask - 1;
+        let cap = match bit {
+            1 => Capability::Read,
+            2 => Capability::Write,
+            4 => Capability::Execute,
+            8 => Capability::Share,
+            _ => continue, // unknown bits skipped
+        };
+        if let Err(e) = k.authorize(pid(), id, cap) {
+            return err_code(e);
         }
-        (*p).iter().count() as u64
+    }
+    0
+}
+
+/// Report misbehavior of `resource_id` — demotes its trust AND feeds
+/// the reputation penalty, attributed through the kernel path.
+fn sys_misbehave(resource_id: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    match k.observe_misbehavior(ResourceId(resource_id as u32)) {
+        Ok(()) => 0,
+        Err(e) => err_code(e),
+    }
+}
+
+/// Stable small codes for user space — KernelError has no repr, so
+/// map the variants we can actually see here.
+fn err_code(e: KernelError) -> u64 {
+    match e {
+        KernelError::UnknownResource => 1,
+        KernelError::RegistryFull => 2,
+        KernelError::PermissionDenied => 3,
+        KernelError::BadPresence => 4,
+        KernelError::UnknownGrantParty => 5,
+        KernelError::GrantMissing => 6,
     }
 }

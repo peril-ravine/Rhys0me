@@ -49,9 +49,12 @@ current → `Roadmap.md`/`Todo.md`.
   `crates/trellis-x86/run-x86.sh` (needs `qemu-system-x86` + `ovmf`;
   the script stages `EFI/BOOT/BOOTX64.EFI` on a vvfat drive — the same
   layout a real USB stick uses). Log goes to port 0x402 debugcon and
-  COM1 (`-serial stdio`). After the kernel demo, the embedded
-  `crates/user-demo` binary runs in ring 3 and exits via `int 0x80`
-  syscalls (`code=42`).
+  COM1 (`-serial stdio`). After the kernel demo, two instances of the
+  embedded `crates/user-demo` binary run in ring 3 under the
+  cooperative scheduler — syscall ABI v1 over `int 0x80` (exit,
+  write, reg_count, yield, reg_enum, register, authorize, misbehave,
+  snapshot_request, get_pid). Each process is an `Application`
+  resource; grants/reputation/audit attribute to its registry id.
 
 ## Language & Environment
 

@@ -96,11 +96,11 @@ mod x86 {
         memmap::init(memory_map);
         pmm::init();
 
-        // The user image needs its fixed vaddr range reserved before
-        // page-table pages (allocated from the same pmm) can claim it.
-        let user_ok = user::image_range_ok();
+        // The user image needs its fixed vaddr ranges reserved before
+        // page-table pages (allocated from the same pmm) can claim them.
+        let user_ok = user::image_ranges_ok();
         if user_ok {
-            user::reserve_image();
+            user::reserve_images();
         }
 
         paging::init_and_switch();
@@ -177,23 +177,44 @@ mod x86 {
             run_demo(&mut kernel, blk.as_mut());
         }
 
-        // P2-2: hand the registry to the syscall layer, then run the
-        // first ring-3 process. Kernel survives its exit/fault —
-        // control returns here via kernel_resume.
-        syscall::set_registry(&kernel.registry);
-        if user_ok {
-            match user::run() {
-                Ok(code) => kernel.log_fmt(
-                    Level::Info,
-                    format_args!("user process exited: code={}", code),
-                ),
-                Err(msg) => kernel.log(Level::Warn, msg),
+        // P2-3: register each process as an Application resource —
+        // its registry id IS the actor id for grants/reputation.
+        // Registration failure (registry full after many restores)
+        // just skips that slot rather than halting the boot.
+        let mut pids = [ResourceId::INVALID; 2];
+        for pid_slot in &mut pids {
+            if let Ok(id) = kernel.register(
+                ResourceType::Application,
+                CapabilitySet::EMPTY,
+                TrustLevel::Nominal,
+                PresenceState::Present,
+                ResourceId::INVALID,
+            ) {
+                *pid_slot = id;
             }
+        }
+
+        // Hand the kernel to the syscall layer, then run the process
+        // set under the cooperative scheduler. Control returns here
+        // via kernel_resume as each process yields/exits/faults.
+        syscall::set_kernel(&mut kernel);
+        if user_ok {
+            user::run_all(pids);
         } else {
             kernel.log(
                 Level::Warn,
                 "user image range not conventional — ring3 skipped",
             );
+        }
+
+        // A process may request a snapshot via SYS_SNAPSHOT_REQ —
+        // saved here, after all user code has finished.
+        if syscall::take_snapshot_request() {
+            if let Some(b) = blk.as_mut() {
+                let _ = kernel.save_snapshot(b);
+            } else {
+                kernel.log(Level::Warn, "snapshot requested but no blk0");
+            }
         }
 
         kernel.log(Level::Info, "kernel idle");

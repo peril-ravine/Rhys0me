@@ -209,6 +209,7 @@ fn fault(f: &mut GateFrame) -> u64 {
         "\n"
     });
     if from_user {
+        crate::user::note_fault();
         1 // exit to kernel resume — process is dead
     } else {
         loop {
