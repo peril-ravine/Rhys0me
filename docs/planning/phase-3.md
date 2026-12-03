@@ -40,7 +40,7 @@ all *resources* — composites where the vision doc says they belong.
 
 | Platform concept | OS analog | Phase 3 use |
 |---|---|---|
-| Linux `applespi` / `appletb` | Apple SPI input drivers | MBP keyboard/trackpad — hardest driver on the board |
+| Linux `usbhid`/`xhci` | USB HID stack | MBP keyboard/trackpad (internal USB HID — applespi is 2015+-only, not this board) |
 | Linux `bcm43xx` / brcmfmac | Broadcom WiFi | MBP WiFi — likely stays `Degraded`/absent; document, don't force |
 | Linux `gmux` / `apple-gmux` | Backlight + HDMI mux | MBP display brightness |
 | UEFI GOP / `iomfb` | Linear framebuffer | Already have fb + font8x8; needs modesetting + damage tracking |
@@ -63,11 +63,15 @@ Resolved in [decisions/0006-gui-and-input.md](decisions/0006-gui-and-input.md):
   oldest + flags.
 - **First composite** — single-surface text shell (background, cursor,
   live resource list). No windows/theming/metaphors yet.
-- **MBP driver order** — AHCI → backlight/gmux → applespi → WiFi last
-  (likely documented-absent).
-- **Firmware finding** — 2013 MBP is x64 UEFI; `\EFI\BOOT\BOOTX64.EFI`
-  removable-media boot is the documented path. Risk lower than
-  feared; P3-3 confirms on hardware.
+- **MBP driver order** — AHCI → backlight/gmux → USB HID input →
+  WiFi last (likely documented-absent). (applespi does *not* apply
+  to MBP10,x — its keyboard/trackpad are internal USB HID; see
+  mbp-2013-investigation.md.)
+- **Firmware finding** — 2013 MBP (MacBookPro10,1) is x86_64 but
+  **EFI 1.10, not UEFI 2.x** — corrected by the P3-3 investigation.
+  `\EFI\BOOT\BOOTX64.EFI` removable-media boot is the documented
+  path; whether uefi-rs init survives Apple's nonstandard config
+  tables is the phase's top hardware question.
 - **ADR numbering** — took **0006** as planned (0003/0004 stay
   reserved).
 
@@ -142,22 +146,27 @@ arrays — both processes now emit full output.
 demo regression clean. Flex-5 screen path unchanged (same GOP code);
 USB-input presence there remains a P3-4 hardware question.
 
-### Milestone P3-3 — 2013 MBP investigation + port prep
+### Milestone P3-3 — 2013 MBP investigation + port prep ✅ doc done
 
-- `docs/planning/mbp-2013-investigation.md` (modeled on
-  c20-pro-investigation.md): board ID, firmware quirks, what Linux
-  drivers exist for each subsystem, what's realistically reachable.
-- Firmware: does it boot our UEFI app? (2013 MBPs are EFI32-era
-  firmware with 64-bit support — needs verification; may need a
-  hybrid boot path or iBoot tricks. This is the biggest unknown.)
-- Storage: 2.5" SATA bay = AHCI — the friendly anchor that gives the
-  MBP real snapshot persistence QEMU can't.
-- Backlight/gmux + SPI input: scope the applespi driver — it's a
-  known-hard reverse-engineered protocol; decide implement vs.
-  document-as-absent early.
+- `docs/planning/mbp-2013-investigation.md` ✅ written (modeled on
+  c20-pro-investigation.md): board ID (MacBookPro10,1 / A1398 /
+  820-3332), firmware quirks, per-subsystem Linux-driver survey,
+  go/no-go table, proposed bring-up order, open hardware questions.
+- Firmware: does it boot our UEFI app? **Corrected:** MBP10,x is
+  x86_64 **EFI 1.10** (Apple's EFI 1.1 + select UEFI 2.x features),
+  not UEFI 2.x — `uefi::helpers::init` survival is the top unknown.
+  Fallback ladder (raw PE + BootServices shim → rEFInd → coreboot)
+  documented in the investigation doc. First P3-4 experiment.
+- Storage: 2.5" SATA bay = standard Intel AHCI (8086:1e03) — the
+  friendly anchor that gives the MBP real snapshot persistence.
+- Input correction: **applespi does not apply** — MBP10,x keyboard/
+  trackpad are internal USB HID (SPI is 2015+/MBP13,1+). USB HID
+  stack replaces applespi on the driver-order list; WiFi/BT/audio/
+  camera/SD documented absent.
 
-**Exit:** investigation doc + go/no-go on each MBP subsystem;
-UEFI boot path proven or fallback chosen.
+**Exit:** investigation doc + go/no-go on each MBP subsystem ✅;
+UEFI boot path *chosen* (raw app first, shim fallback) — hardware
+proof lands in P3-4 step zero.
 
 ### Milestone P3-4 — MBP bring-up (hardware-gated)
 
@@ -190,7 +199,8 @@ that's the point of the resource model).
   modesetting, damage, blit primitives
 - `crates/user-shell/` (name TBD) — first ring-3 composite resource
 - `crates/trellis-x86/src/ahci.rs` — SATA for MBP persistence
-- Possibly `crates/trellis-x86/src/applespi.rs` — MBP input
+- `crates/trellis-x86/src/usb*.rs`/`hid*.rs` — USB HID stack for MBP
+  internal keyboard/trackpad (xHCI/EHCI + boot-protocol reports)
 
 ## Verification
 
@@ -205,12 +215,15 @@ that's the point of the resource model).
 
 ## Risks / Considerations
 
-- **MBP firmware is the phase's biggest unknown** — 2013 Macs are
-  EFI32-firmware era; 64-bit UEFI app boot may not work at all.
-  P3-3 exists to answer this *before* driver work starts.
-- **applespi is genuinely hostile** — the SPI protocol is
-  reverse-engineered but fragile; budget for "document as absent"
-  rather than promising input on day one.
+- **MBP firmware is the phase's biggest unknown** — MBP10,x runs
+  x86_64 EFI 1.10, not spec-complete UEFI 2.x; whether uefi-rs init
+  + GOP + ACPI config tables survive Apple's firmware is unproven.
+  P3-3's investigation doc lays out the fallback ladder; P3-4
+  step zero is a minimal PE boot test before any driver work.
+- **USB HID is a new driver class** — the MBP's keyboard/trackpad
+  are internal USB HID (applespi is 2015+-only, not this board).
+  xHCI/EHCI enumeration + HID boot-protocol reports is real work;
+  budget honestly, basic keyboard before multitouch trackpad.
 - **GUI scope creep** — "GUI groundwork" could swallow the phase.
   The shell is deliberately minimal: one surface, text, live input.
   No windows, no theming, no metaphor system — those are later.

@@ -432,3 +432,26 @@ lives, and anything a future reader needs to know.
 - Lesson for ring-3 code: prefer `[u8; N]` + `.as_ptr()` (RIP-
   relative, no pointer data) over `&[u8]`/`b"lit"` statics; the
   loader rebase is the safety net, not a license to embed pointers.
+
+## 2026-12-04 — P3-3: MacBookPro10,1 investigation
+
+- Deliverable: `docs/planning/mbp-2013-investigation.md` — board ID
+  (A1398 / 820-3332), per-subsystem driver survey, go/no-go table,
+  bring-up order, open hardware questions.
+- **Key correction:** MBP10,x is x86_64 **EFI 1.10**, not UEFI 2.x
+  (phase-3.md + ADR 0006 spike claims amended). Apple "Santa Rosa"
+  pattern: 64-bit firmware predating UEFI 2.0 with select 2.x
+  features. `uefi::helpers::init` survival = top unknown; fallback
+  ladder: raw PE + BootServices shim → rEFInd → coreboot (community
+  port exists for this board).
+- **Input surprise:** applespi does NOT apply — MBP10,x kbd/trackpad
+  are internal USB HID (SPI is MacBook8+/MBP13,1+, 2015+). Requires
+  a USB HID stack (xHCI/EHCI + HID boot protocol) — new driver
+  class, second-biggest work item after firmware.
+- Display: panel → gmux (indexed variant) → iGPU HD4000 or dGPU
+  GT650M. Dumb-scanout design survives: whatever GOP firmware
+  exposes is a linear fb; Linux efifb precedent says CPU-visible.
+- Storage: standard Intel AHCI (8086:1e03) — first real-hw
+  persistence path. WiFi/BT/audio/camera/SD documented absent.
+- Known quirk noted: SD-reader hardware fault can slow boot with
+  USB errors on this model.

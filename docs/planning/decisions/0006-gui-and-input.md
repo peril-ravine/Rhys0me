@@ -13,13 +13,16 @@ cooperative scheduler, kernel-resident registry),
 
 ## Spike findings (verified 2026-12-03)
 
-- **2013 MBP firmware is x64 UEFI.** The IA32-EFI problem applies to
-  pre-2008 (Core Duo/Santa Rosa) Macs; MacBookPro10,x (Ivy Bridge,
-  2012–2013) ships 64-bit EFI. The standard removable-media path —
-  FAT32 USB stick with `\EFI\BOOT\BOOTX64.EFI`, Option-key boot picker —
-  is documented working for Linux installs on this exact model. Apple
-  UEFI is non-standard in places, so quirks remain possible, but the
-  boot-path risk is much lower than initially feared.
+- **2013 MBP firmware is x86_64 EFI 1.10** — *corrected by the P3-3
+  investigation (mbp-2013-investigation.md)*: the spike originally
+  read this as "x64 UEFI," but MacBookPro10,x ships Apple's
+  EFI 1.1-era firmware with select UEFI 2.x features, not spec-
+  complete UEFI 2.x. The IA32-EFI problem applies to pre-2008 Macs;
+  bitness is fine. The standard removable-media path — FAT32 USB
+  stick with `\EFI\BOOT\BOOTX64.EFI`, Option-key boot picker — is
+  documented working for Linux installs on this exact model, but
+  whether uefi-rs init survives Apple's config-table set is the
+  phase's top hardware question (P3-4 step zero).
 - **The friendly anchors exist.** 2.5" SATA bay → standard AHCI (the
   first real-hardware persistence path); Intel HD 4000 GPU → GOP or
   later native modesetting; both are well-trodden.
@@ -96,8 +99,9 @@ needs it, WiFi last
    resource with a revival note, which the catalog model is designed
    to carry.
 
-UEFI boot itself is verified as *likely-working* in the spike
-findings; P3-3 confirms on hardware before driver work begins.
+UEFI boot itself is *probably-working* per the spike findings, but
+the P3-3 investigation downgraded confidence: EFI 1.10 ≠ UEFI 2.x.
+P3-4 confirms on hardware before driver work begins.
 
 ## Consequences
 
