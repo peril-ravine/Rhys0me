@@ -89,6 +89,14 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       enforced. Axes kept separate per ADR 0001. 18 new host tests
       porting the PHP scoring cases; reputation not yet persisted —
       rebuilt from events, snapshot integration deferred)
+- [ ] P2-1: x86-64 UEFI bring-up on QEMU — **code complete
+      2026-12-03, QEMU verification pending** (`crates/trellis-x86`:
+      `#[uefi::entry]` app, ACPI MCFG→ECAM parse pre-ExitBootServices,
+      `PciBlk` via virtio-drivers PCI transport + `X86Hal` identity-map
+      DMA arena, debugcon+COM1 dual console, 16550 uart0, manifest +
+      snapshot save/restore mirroring aarch64 flow; `run-x86.sh` stages
+      BOOTX64.EFI on vvfat + virtio-blk-pci backing image. **Blocked:**
+      needs `sudo apt install qemu-system-x86 ovmf`)
 - [x] P2-0: design spike — x86-64 boot strategy, registry residency,
       process memory model, scheduler policy → ADR 0005
       — **done 2026-12-03** (UEFI app path on stable

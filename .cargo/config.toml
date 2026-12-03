@@ -11,3 +11,7 @@ runner = "crates/trellis-qemu/run-qemu.sh"
 
 [target.thumbv6m-none-eabi]
 rustflags = ["-C", "panic=abort"]
+
+[target.x86_64-unknown-uefi]
+rustflags = ["-C", "panic=abort"]
+runner = "crates/trellis-x86/run-x86.sh"

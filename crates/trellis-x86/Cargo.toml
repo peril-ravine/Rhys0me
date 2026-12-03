@@ -1,0 +1,15 @@
+[package]
+name = "trellis-x86"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Trellis OS x86-64 target (x86_64-unknown-uefi): UEFI app bring-up, PCI + virtio-pci storage, snapshot persistence."
+
+# Kernel + resource model + UEFI runtime + virtio-pci drivers — UEFI
+# target only. Gated on target_os="uefi" (not just arch) so host
+# x86_64-linux builds don't pull them in.
+[target.'cfg(all(target_arch = "x86_64", target_os = "uefi"))'.dependencies]
+resource-core = { path = "../resource-core" }
+trellis-kernel = { path = "../trellis-kernel" }
+uefi = { version = "0.35", default-features = false }
+virtio-drivers = { version = "0.13", default-features = false }

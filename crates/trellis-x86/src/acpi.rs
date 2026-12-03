@@ -1,0 +1,101 @@
+//! ACPI MCFG parsing — locate the PCIe ECAM base before
+//! `ExitBootServices` (the UEFI config table is only valid during boot
+//! services).
+//!
+//! MCFG is an ACPI table describing PCIe memory-mapped configuration
+//! space segments. QEMU q35 exposes one segment covering bus 0–255 at
+//! a firmware-assigned base (typically 0xB000_0000); the Flex 5 will
+//! have its own — reading MCFG keeps both working with no hardcoding.
+
+use uefi::table::cfg::ACPI2_GUID;
+
+/// Result of parsing MCFG: ECAM base + bus range it covers.
+#[derive(Clone, Copy, Debug)]
+pub struct EcamRegion {
+    /// Physical base of the ECAM memory window.
+    pub base: u64,
+    /// First PCI bus in this segment.
+    #[allow(dead_code)] // parsed for completeness; probe scans all buses
+    pub start_bus: u8,
+    /// Last PCI bus in this segment (inclusive).
+    #[allow(dead_code)]
+    pub end_bus: u8,
+}
+
+/// Find the ECAM base via the UEFI config table → ACPI2 RSDP → XSDT →
+/// "MCFG". Returns `None` when no MCFG table exists (pre-PCIe firmware —
+/// not a target for Phase 2).
+///
+/// Must be called **before** `ExitBootServices`.
+pub fn find_ecam() -> Option<EcamRegion> {
+    // SAFETY: `with_config_table` only runs the closure while boot
+    // services are active; the returned value is copied out before
+    // returning — no firmware pointers escape.
+    uefi::system::with_config_table(|entries| {
+        for e in entries {
+            if e.guid != ACPI2_GUID {
+                continue;
+            }
+            // RSDP: "RSD PTR " sig, revision at +15, XSDT addr (rev≥2)
+            // at +24 as u64 physical address.
+            let rsdp = e.address as *const u8;
+            // SAFETY: config-table entries point at firmware-owned
+            // tables; the RSDP layout is fixed by the ACPI spec.
+            let (sig_ok, xsdt) = unsafe {
+                (
+                    core::slice::from_raw_parts(rsdp, 8) == b"RSD PTR ",
+                    if *rsdp.add(15) >= 2 {
+                        (rsdp.add(24) as *const u64).read_unaligned()
+                    } else {
+                        0
+                    },
+                )
+            };
+            if sig_ok && xsdt != 0 {
+                // SAFETY: `xsdt` comes from the firmware's RSDP.
+                return unsafe { parse_xsdt_mcfg(xsdt as *const u8) };
+            }
+        }
+        None
+    })
+}
+
+/// Walk the XSDT for an "MCFG" entry and parse its first segment.
+///
+/// # Safety
+/// `xsdt` must point at a valid ACPI XSDT (checked signature inside).
+unsafe fn parse_xsdt_mcfg(xsdt: *const u8) -> Option<EcamRegion> {
+    // XSDT header: sig[0..4], length u32 @4, entry_count u32 @76,
+    // entries u64[] @80.
+    // SAFETY: caller guarantees a valid XSDT pointer from firmware.
+    let (sig_ok, count, entries) = unsafe {
+        (
+            core::slice::from_raw_parts(xsdt, 4) == b"XSDT",
+            (xsdt.add(76) as *const u32).read_unaligned() as usize,
+            xsdt.add(80) as *const u64,
+        )
+    };
+    if !sig_ok {
+        return None;
+    }
+    for i in 0..count {
+        // SAFETY: entries are within the XSDT's declared length; each
+        // points at an ACPI table header (sig[0..4], length u32 @4).
+        let table = unsafe { (entries.add(i).read_unaligned()) as *const u8 };
+        let is_mcfg = unsafe { core::slice::from_raw_parts(table, 4) == b"MCFG" };
+        if !is_mcfg {
+            continue;
+        }
+        // MCFG records start at offset 36; each is 16 bytes:
+        // base u64, seg u16, start_bus u8, end_bus u8, reserved u32.
+        // SAFETY: MCFG table layout is fixed; we only read the first
+        // record which every conforming firmware provides.
+        let rec = unsafe { table.add(36) };
+        return Some(EcamRegion {
+            base: unsafe { (rec as *const u64).read_unaligned() },
+            start_bus: unsafe { *rec.add(10) },
+            end_bus: unsafe { *rec.add(11) },
+        });
+    }
+    None
+}

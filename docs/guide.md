@@ -44,6 +44,12 @@ current → `Roadmap.md`/`Todo.md`.
   thumbv6m-none-eabi`; flash with `picotool load -v
   target/thumbv6m-none-eabi/debug/examples/trellis-pico` (or probe-rs).
   Console is UART0 on GP0/GP1 @ 115200 8N1; LED on GP25.
+- x86-64 (UEFI): `cargo run -p trellis-x86 --target
+  x86_64-unknown-uefi` — boots the `.efi` under OVMF via
+  `crates/trellis-x86/run-x86.sh` (needs `qemu-system-x86` + `ovmf`;
+  the script stages `EFI/BOOT/BOOTX64.EFI` on a vvfat drive — the same
+  layout a real USB stick uses). Log goes to port 0x402 debugcon and
+  COM1 (`-serial stdio`).
 
 ## Language & Environment
 
