@@ -55,6 +55,11 @@ current → `Roadmap.md`/`Todo.md`.
   write, reg_count, yield, reg_enum, register, authorize, misbehave,
   snapshot_request, get_pid). Each process is an `Application`
   resource; grants/reputation/audit attribute to its registry id.
+  PCI is enumerated over ECAM — every function becomes a `Device`
+  resource deduped by `hw_id`, and pcie-root-ports are polled for
+  hotplug: `device_del`/`device_add` on the QEMU monitor drive real
+  `Present`/`Absent` transitions (the run script does this
+  automatically ~12 s after boot; `TRELLIS_HOTPLUG=0` skips it).
 
 ## Language & Environment
 

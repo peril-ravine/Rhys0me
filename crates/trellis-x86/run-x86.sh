@@ -47,15 +47,58 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/EFI/BOOT"
 cp "$KERNEL" "$STAGE/EFI/BOOT/BOOTX64.EFI"
 
-exec qemu-system-x86_64 \
-    -machine q35 -m 512M \
-    -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
-    -drive if=pflash,format=raw,file="$VARS_IMG" \
-    -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
-    -drive if=none,id=trellis-store,file="$IMG",format=raw \
-    -device virtio-blk-pci,drive=trellis-store \
-    -drive file=fat:rw:"$STAGE",format=raw,if=virtio \
-    -debugcon stdio -global isa-debugcon.iobase=0x402 \
-    -serial file:target/x86-serial.log \
-    -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+# P2-4 hotplug demo: a pcie-root-port (rp1) carrying a second NIC
+# (hotnic0). The monitor socket lets this script play "the physical
+# world": device_del/device_add drive real PresenceState transitions
+# that the guest's pciehp poll must observe. TRELLIS_HOTPLUG=0 skips
+# the scripted sequence for quick dev boots.
+MON=target/qemu-monitor.sock
+QEMU_ARGS="
+    -machine q35 -m 512M
+    -global ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off
+    -drive if=pflash,format=raw,readonly=on,file=$OVMF_CODE
+    -drive if=pflash,format=raw,file=$VARS_IMG
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0
+    -netdev user,id=net1
+    -device pcie-root-port,id=rp1,chassis=1,slot=0
+    -device virtio-net-pci,bus=rp1,id=hotnic0,netdev=net1
+    -drive if=none,id=trellis-store,file=$IMG,format=raw
+    -device virtio-blk-pci,drive=trellis-store
+    -drive file=fat:rw:$STAGE,format=raw,if=virtio
+    -debugcon stdio -global isa-debugcon.iobase=0x402
+    -serial file:target/x86-serial.log
+    -device isa-debug-exit,iobase=0xf4,iosize=0x04
+    -monitor unix:$MON,server=on,wait=off
     -boot order=c
+"
+
+if [ "${TRELLIS_HOTPLUG:-1}" = "0" ]; then
+    # shellcheck disable=SC2086
+    exec qemu-system-x86_64 $QEMU_ARGS
+fi
+
+rm -f "$MON"
+# shellcheck disable=SC2086
+qemu-system-x86_64 $QEMU_ARGS &
+QPID=$!
+
+# Let the kernel boot, enumerate PCI, run the user processes, and
+# settle into the idle loop where pciehp::poll lives.
+sleep 12
+
+hmp() {
+    echo ">>> monitor: $1"
+    printf '%s\n' "$1" | socat - "UNIX-CONNECT:$MON" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tail -3
+    sleep 0.3
+}
+
+echo "--- hotplug: device_del hotnic0 ---"
+hmp "device_del hotnic0"
+sleep 5
+echo "--- hotplug: device_add virtio-net-pci ---"
+hmp "device_add virtio-net-pci,bus=rp1,id=hotnic0,netdev=net1"
+sleep 5
+
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+exit 0

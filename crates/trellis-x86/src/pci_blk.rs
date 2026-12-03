@@ -24,12 +24,15 @@ impl PciBlk {
     /// Scan PCI bus 0 for a virtio block device.
     ///
     /// `ecam_base` is the physical base of the PCIe ECAM window (from
-    /// ACPI MCFG). Returns `None` when no virtio-blk function exists.
+    /// ACPI MCFG). Returns the device plus its `hw_id` — the packed
+    /// hardware identity `pci::enumerate` uses to yield this
+    /// function's registry record to the blk0 driver. `None` when
+    /// no virtio-blk function exists.
     ///
     /// # Safety
     /// `ecam_base` must point at a valid, firmware-assigned ECAM region
     /// (256 MiB for `Cam::Ecam`). UEFI identity-maps it.
-    pub unsafe fn probe(ecam_base: u64) -> Option<Self> {
+    pub unsafe fn probe(ecam_base: u64) -> Option<(Self, u64)> {
         // SAFETY: caller guarantees a valid ECAM window; the pointer is
         // identity-mapped so physical == virtual.
         let cam = unsafe { MmioCam::new(ecam_base as *mut u8, Cam::Ecam) };
@@ -41,26 +44,16 @@ impl PciBlk {
                     continue;
                 }
                 // Firmware-assigned BARs live outside the UEFI memory
-                // map, so our rebuilt page tables don't cover them —
-                // QEMU parks 64-bit prefetchable windows very high
-                // (e.g. 0xC000000000). Map them uncached before the
-                // transport touches them.
-                if let Ok(bars) = root.bars(df) {
-                    for bar in bars.iter().flatten() {
-                        if let Some((addr, size)) = bar.memory_address_size() {
-                            if addr != 0 && size != 0 {
-                                let len = size.next_multiple_of(4096);
-                                crate::paging::map_range(addr & !0xFFF, len, false);
-                            }
-                        }
-                    }
-                }
+                // map — map them uncached before the transport touches
+                // them (shared with pci::enumerate's hotplug path).
+                crate::pci::map_bars(&mut root, df);
                 // device_type() would need the transport; try building
                 // it — non-blk virtio functions fail inside new().
                 if let Ok(transport) = PciTransport::new::<X86Hal, _>(&mut root, df) {
                     if transport.device_type() == DeviceType::Block {
                         if let Ok(inner) = VirtIOBlk::new(transport) {
-                            return Some(Self { inner });
+                            let hid = crate::pci::hw_id_for(df).unwrap_or(0);
+                            return Some((Self { inner }, hid));
                         }
                     }
                 }

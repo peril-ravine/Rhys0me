@@ -8,7 +8,7 @@
 use crate::time::unix_to_utc;
 use crate::{Clock, Output};
 use core::fmt::{self, Write};
-use resource_core::{KernelError, ResourceId, TrustLevel};
+use resource_core::{KernelError, PresenceState, ResourceId, TrustLevel};
 
 /// Log severity.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,6 +152,16 @@ pub fn trust_str(trust: Option<TrustLevel>) -> &'static str {
         Some(TrustLevel::Degraded) => "degraded",
         Some(TrustLevel::Untrusted) => "untrusted",
         None => "unknown",
+    }
+}
+
+/// Presence state as a log token.
+pub fn presence_str(presence: PresenceState) -> &'static str {
+    match presence {
+        PresenceState::Present => "present",
+        PresenceState::Absent => "absent",
+        PresenceState::Stale => "stale",
+        PresenceState::Unreachable => "unreachable",
     }
 }
 

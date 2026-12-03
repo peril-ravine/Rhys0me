@@ -175,16 +175,51 @@ peer devices. In-process stays the default per ADR 0001.
 **Exit:** ✅ two processes share the kernel-mediated registry;
 grants, reputation, and audit attribute operations to process actors.
 
-### Milestone P2-4 — PCI, virtio-pci, real presence transitions
+### Milestone P2-4 — PCI, virtio-pci, real presence transitions ✅
 
 - PCI enumeration (ECAM), virtio-pci transport driver, migrate blk/net
   from mmio to PCI on x86-64.
 - pciehp hotplug → `device_add`/`device_del` drives real
   `PresenceState` transitions — **closes the P1-4 deferral**.
-- QEMU demo: hot-remove virtio-blk → resource goes `Absent`, grants
-  suspended; hot-add → rediscovered, `Present`, trust history intact.
+- QEMU demo: hot-remove a pcie-root-port child → resource goes
+  `Absent`; hot-add → rediscovered, `Present`, trust history intact.
 
-**Exit:** presence transitions are hardware-driven on QEMU; the
+**Landed:**
+
+- `trellis-x86/src/pci.rs` — full ECAM enumeration (all 256 buses,
+  multi-function aware). Every function becomes a `Device` resource
+  tagged with a packed `hw_id` (BDF+VID+DID+class); re-enumeration
+  and snapshot restores dedupe via `Registry::find_by_hw_id`, so
+  trust history and presence survive reboots and hotplug cycles.
+- Driver-claimed functions yield their record: `pci_blk::probe`
+  returns the blk function's `hw_id` and `enumerate` skips it —
+  one hardware function, one registry record (blk0).
+- pciehp via **native PCIe slot registers** — QEMU's q35 machine has
+  no ACPI PCIHP I/O window (verified via `info mtree`); the protocol
+  is entirely in the root port's Slot Control/Status:
+  - `device_del` pushes an Attention-Button (ABP) event and pends —
+    the guest must write Slot Control powered-off
+    (`PCC=PWR_OFF`, `PIC=PWR_IND_OFF`); QEMU then unplugs
+    synchronously, clears PDS, sets PDC.
+  - `device_add` sets PDS and fires PDC|ABP together.
+  - The emptied slot is powered back on (`PCC=PWR_ON`) so the next
+    plug comes up live — QEMU powers the secondary bus from PCC.
+- `pci::poll` runs in the idle loop: ABP-without-PDC → eject
+  handshake; PDC → secondary-bus rescan → `set_presence`
+  Present/Absent; a config-space backstop catches surprise removal.
+- `Kernel::set_presence` now logs actual transitions
+  (`presence: resource=0x… present -> absent`) — the audit trail
+  the P1-4 deferral was waiting for.
+- Snapshot codec **v3**: resource records carry `hw_id`
+  (SLOT_STRIDE 6→7 blocks); v2 images rejected → fresh boot.
+
+**Verified live:** fresh boot → `device_del hotnic0` →
+`attention — powering slot off` → `presence: … present -> absent`;
+`device_add` → `presence: … absent -> present` — same `ResourceId`,
+trust intact. Restore boot re-tracks the hotplugged function from
+its restored `hw_id`.
+
+**Exit:** ✅ presence transitions are hardware-driven on QEMU; the
 `set_presence`-only limitation is gone on x86-64.
 
 ### Milestone P2-5 — Flex 5 USB bring-up
@@ -234,7 +269,7 @@ hardware, persists state, and has one working output path.
 - [x] Ring-3 process: syscall round-trip, clean exit (`code=42`),
       kernel survives and continues (process *crash* kill path also
       verified during bring-up — `user fault … process killed`)
-- [ ] Hotplug: `device_add`/`device_del` → presence transitions logged
+- [x] Hotplug: `device_add`/`device_del` → presence transitions logged
 - [ ] Flex 5: USB boot, banner on chosen console, snapshot persists
 - [ ] `cargo build`/`clippy`/`fmt` clean for `x86_64-unknown-uefi`,
       `thumbv6m-none-eabi`, `aarch64-unknown-none`

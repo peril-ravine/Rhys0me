@@ -79,13 +79,53 @@ impl<'a> Kernel<'a> {
         result
     }
 
-    /// Presence transition — logged on failure (unknown resource).
+    /// [`register`](Self::register) with a hardware identity tag —
+    /// bus enumeration uses this so re-scans deduplicate restored
+    /// records via [`Registry::find_by_hw_id`].
+    pub fn register_hw(
+        &mut self,
+        rtype: ResourceType,
+        capabilities: CapabilitySet,
+        trust: TrustLevel,
+        presence: PresenceState,
+        owner: ResourceId,
+        hw_id: u64,
+    ) -> Result<ResourceId, KernelError> {
+        let result = self
+            .registry
+            .register_hw(rtype, capabilities, trust, presence, owner, hw_id);
+        if let Err(err) = result {
+            let msg = match err {
+                KernelError::RegistryFull => "register_hw failed: registry_full",
+                _ => "register_hw failed",
+            };
+            self.log(Level::Error, msg);
+        }
+        result
+    }
+
+    /// Presence transition — logged when the state actually changes
+    /// (hotplug events are rare; the log is the audit trail).
     pub fn set_presence(
         &mut self,
         id: ResourceId,
         presence: PresenceState,
     ) -> Result<(), KernelError> {
+        let before = self.registry.get(id).map(|r| r.presence);
         let result = self.registry.set_presence(id, presence);
+        if let (Ok(()), Some(was)) = (&result, before) {
+            if was != presence {
+                self.log_fmt(
+                    Level::Info,
+                    format_args!(
+                        "presence: resource=0x{:08x} {} -> {}",
+                        id.0,
+                        crate::log::presence_str(was),
+                        crate::log::presence_str(presence)
+                    ),
+                );
+            }
+        }
         self.note(id, "set_presence", result)
     }
 

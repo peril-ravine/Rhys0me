@@ -31,6 +31,8 @@ mod memmap;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod paging;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod pci;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod pci_blk;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod pmm;
@@ -46,7 +48,8 @@ mod x86_hal;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86 {
     use crate::{
-        acpi, console, gdt, idt, manifest, memmap, paging, pci_blk, pmm, syscall, uart16550, user,
+        acpi, console, gdt, idt, manifest, memmap, paging, pci, pci_blk, pmm, syscall, uart16550,
+        user,
     };
     use core::arch::asm;
     use core::panic::PanicInfo;
@@ -129,6 +132,7 @@ mod x86 {
         kernel.log(Level::Info, "Phase 2 x86-64 bring-up (UEFI/QEMU)");
         kernel.log(Level::Info, "resource registry online");
         let ecam_base = ecam.map(|r| r.base);
+        pci::init(ecam_base.unwrap_or(0));
         kernel.log_fmt(
             Level::Info,
             format_args!("ecam base = 0x{:x}", ecam_base.unwrap_or(0)),
@@ -137,28 +141,30 @@ mod x86 {
         // a later milestone; log lines stay unstamped until then.
 
         // PCI storage: ECAM → PciRoot → virtio-blk. Absent ECAM or
-        // absent device both degrade to "persistence offline".
-        let mut blk = match ecam_base {
+        // absent device both degrade to "persistence offline". The
+        // probed hw_id tells pci::enumerate this function's registry
+        // record belongs to the blk0 driver, not a generic Device.
+        let (mut blk, blk_hid) = match ecam_base {
             Some(base) => {
                 // SAFETY: `base` came from the firmware's own MCFG
                 // table; UEFI identity-maps the ECAM window.
                 match unsafe { pci_blk::PciBlk::probe(base) } {
-                    Some(b) => {
+                    Some((b, hid)) => {
                         kernel.log_fmt(
                             Level::Info,
                             format_args!("virtio-blk-pci online: {} sectors", b.capacity_sectors()),
                         );
-                        Some(b)
+                        (Some(b), Some(hid))
                     }
                     None => {
                         kernel.log(Level::Warn, "no virtio-blk-pci — persistence offline");
-                        None
+                        (None, None)
                     }
                 }
             }
             None => {
                 kernel.log(Level::Warn, "no ACPI MCFG — PCI storage offline");
-                None
+                (None, None)
             }
         };
 
@@ -175,6 +181,16 @@ mod x86 {
             verify_restored(&mut kernel);
         } else {
             run_demo(&mut kernel, blk.as_mut());
+        }
+
+        // P2-4: enumerate PCI — every function becomes a Device
+        // resource (hw_id-deduped against restored records), and
+        // pcie-root-ports are armed for hotplug polling in the idle
+        // loop. Runs after restore so dedupe sees restored hw_ids.
+        if ecam_base.is_some() {
+            pci::enumerate(&mut kernel, blk_hid);
+        } else {
+            kernel.log(Level::Warn, "no ECAM — PCI enumeration offline");
         }
 
         // P2-3: register each process as an Application resource —
@@ -219,7 +235,9 @@ mod x86 {
 
         kernel.log(Level::Info, "kernel idle");
         loop {
-            // No interrupt controller yet — same busy-idle as aarch64.
+            // P2-4: pciehp poll — presence transitions from
+            // device_add/device_del land here as Absent/Present.
+            pci::poll(&mut kernel);
             for _ in 0..500_000 {
                 // SAFETY: nop has no memory effects.
                 unsafe { asm!("nop", options(nomem, nostack)) };

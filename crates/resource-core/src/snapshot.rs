@@ -22,18 +22,19 @@ pub const BLOCK_SIZE: usize = 512;
 pub const SLOT_COUNT: usize = 4;
 /// Blocks per slot — must fit the largest possible image (v2 grant
 /// records grew the image past 5 blocks).
-pub const SLOT_STRIDE_BLOCKS: usize = 6;
+pub const SLOT_STRIDE_BLOCKS: usize = 7;
 /// Bytes per slot on the device.
 pub const SLOT_SIZE: usize = SLOT_STRIDE_BLOCKS * BLOCK_SIZE;
 /// Largest possible image (all slots full).
 pub const MAX_IMAGE_SIZE: usize = 32 + MAX_RESOURCES * REC_SIZE + 4 + MAX_GRANTS * GRC_SIZE + 4;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"TROS");
-// v2: grant records gained issued_at (u64) — v1 images are rejected as
-// UnsupportedVersion and the ring falls back to a fresh boot.
-const VERSION: u16 = 2;
+// v2: grant records gained issued_at (u64); v3: resource records gained
+// hw_id (u64) — older images are rejected as UnsupportedVersion and the
+// ring falls back to a fresh boot.
+const VERSION: u16 = 3;
 const HEADER_SIZE: usize = 32;
-const REC_SIZE: usize = 12;
+const REC_SIZE: usize = 20;
 const GRC_SIZE: usize = 28;
 
 /// Errors specific to snapshot encode/decode/device IO.
@@ -234,6 +235,7 @@ fn encode_resource(rec: &mut [u8], r: &Resource) {
     rec[9] = r.capabilities.0;
     rec[10] = trust_to_u8(r.trust);
     rec[11] = presence_to_u8(r.presence);
+    put_u64(rec, 12, r.hw_id);
 }
 
 fn decode_resource(rec: &[u8]) -> Option<Resource> {
@@ -244,6 +246,7 @@ fn decode_resource(rec: &[u8]) -> Option<Resource> {
         capabilities: CapabilitySet(rec[9]),
         trust: trust_from_u8(rec[10])?,
         presence: presence_from_u8(rec[11])?,
+        hw_id: get_u64(rec, 12),
     })
 }
 
@@ -359,6 +362,7 @@ pub fn decode_image(img: &[u8]) -> Result<SnapshotData, SnapshotError> {
             trust: TrustLevel::Untrusted,
             presence: PresenceState::Absent,
             owner: ResourceId::INVALID,
+            hw_id: 0,
         }; MAX_RESOURCES],
         resource_count: res_count,
         grants: [ShareGrant {

@@ -33,6 +33,11 @@ pub struct Resource {
     pub presence: PresenceState,
     /// Holding resource; `ResourceId::INVALID` = kernel-owned.
     pub owner: ResourceId,
+    /// Hardware identity for deduplication across snapshot restores —
+    /// e.g. packed PCI BDF+VID+DID+class. `0` = no hardware identity
+    /// (manifest/software resources). Lets re-enumeration find the
+    /// restored record instead of double-registering (P2-4).
+    pub hw_id: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -73,6 +78,21 @@ impl Registry {
         presence: PresenceState,
         owner: ResourceId,
     ) -> Result<ResourceId, KernelError> {
+        self.register_hw(rtype, capabilities, trust, presence, owner, 0)
+    }
+
+    /// [`register`](Self::register) with a hardware identity tag —
+    /// used by bus enumeration so re-scans (and snapshot restores)
+    /// deduplicate on [`Resource::hw_id`] instead of double-registering.
+    pub fn register_hw(
+        &mut self,
+        rtype: ResourceType,
+        capabilities: CapabilitySet,
+        trust: TrustLevel,
+        presence: PresenceState,
+        owner: ResourceId,
+        hw_id: u64,
+    ) -> Result<ResourceId, KernelError> {
         let slot = self
             .entries
             .iter()
@@ -93,9 +113,23 @@ impl Registry {
                 trust,
                 presence,
                 owner,
+                hw_id,
             },
         });
         Ok(id)
+    }
+
+    /// First resource carrying this hardware identity, if any.
+    /// `hw_id == 0` never matches (software resources have no identity).
+    pub fn find_by_hw_id(&self, hw_id: u64) -> Option<ResourceId> {
+        if hw_id == 0 {
+            return None;
+        }
+        self.entries
+            .iter()
+            .flatten()
+            .find(|e| e.resource.hw_id == hw_id)
+            .map(|e| e.resource.id)
     }
 
     /// Look up a resource by handle. Stale ids (wrong generation) miss.

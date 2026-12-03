@@ -63,10 +63,8 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 - Restorative justice for irreversible operations (deletion) — the hard
   edge case of the RJ policy layer above; needs the case machinery first
 - Mutual aid technical expression (resource lending? federated pools?)
-- **Hardware-driven presence transitions** — P1-4 milestone item,
-  blocked on QEMU virt: PL011 and virtio-mmio devices are sysbus and
-  cannot be `device_del`'d. Real path = PCIe hotplug (`virtio-blk-pci`
-  on the pciehp controller) — **scheduled at P2-4** per
-  [ADR 0005](decisions/0005-userspace-and-x86-64.md) once PCI +
-  virtio-pci drivers exist on x86-64. Until then presence changes are
-  API-driven (`set_presence`) only.
+- ~~**Hardware-driven presence transitions**~~ — **done at P2-4** on
+  x86-64: pciehp hotplug on QEMU q35 drives real `Present`/`Absent`
+  transitions (native PCIe slot registers — q35 has no ACPI PCIHP
+  I/O window). aarch64/QEMU-virt still lacks a hotplug path;
+  `set_presence` remains the only mechanism there.
