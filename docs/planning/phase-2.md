@@ -222,7 +222,7 @@ its restored `hw_id`.
 **Exit:** ✅ presence transitions are hardware-driven on QEMU; the
 `set_presence`-only limitation is gone on x86-64.
 
-### Milestone P2-5 — Flex 5 USB bring-up
+### Milestone P2-5 — Flex 5 USB bring-up (software prep ✅, hardware pending)
 
 - Flash/build a UEFI-bootable Trellis USB image; boot on the real
   Lenovo Flex 5.
@@ -234,6 +234,34 @@ its restored `hw_id`.
   actual machine, virtio-blk persistence on real USB/NVMe media.
 - Whatever works gets a manifest row; whatever doesn't gets documented
   honestly in `Deferred.md`.
+
+**Landed (verified in QEMU):**
+
+- `gop.rs` + `font8x8.rs` — GOP text console: protocol grabbed before
+  `ExitBootServices`, framebuffer mapped uncached into our page
+  tables (it lives in the PCI MMIO hole, outside the UEFI memory
+  map — the bug that page-faulted the first attempt), pmm-reserved,
+  8x8 font at 2x → 16x16 cells, white-on-black, scrolls. Fans into
+  the kernel `Output` alongside debugcon + COM1; panic path mirrors
+  to it too. Verified via QEMU monitor `screendump` (white text
+  pixels at expected rows).
+- `make-usb.sh` — builds `target/trellis-os-usb.img`: GPT disk,
+  FAT32 ESP with `\EFI\BOOT\BOOTX64.EFI`, assembled without loop
+  devices (mtools fallback to a local `/tmp` extract included).
+  **Verified:** the image boots under QEMU via `usb-storage` —
+  full kernel boot, ring-3 processes, clean idle. Persistence is
+  offline there by design (no virtio-blk on real hw yet).
+
+**Remaining (needs the physical laptop):**
+
+- Flash the image (`sudo dd if=target/trellis-os-usb.img of=/dev/sdX
+  bs=4M`), boot the Flex 5 from USB, confirm the GOP banner + log.
+- Real-hardware unknowns to observe on first boot: whether the
+  firmware's GOP mode is driveable (BltOnly would fall back to
+  serial), whether COM1 exists (likely not — GOP is the console),
+  which PCI devices enumerate, and what storage path is feasible
+  (AHCI/NVMe driver is real work — persistence may stay offline
+  this milestone).
 
 **Exit:** Trellis boots on the Flex 5 from USB, registers real
 hardware, persists state, and has one working output path.
@@ -271,6 +299,7 @@ hardware, persists state, and has one working output path.
       verified during bring-up — `user fault … process killed`)
 - [x] Hotplug: `device_add`/`device_del` → presence transitions logged
 - [ ] Flex 5: USB boot, banner on chosen console, snapshot persists
+      *(image + GOP console ready — `make-usb.sh`; awaiting hardware)*
 - [ ] `cargo build`/`clippy`/`fmt` clean for `x86_64-unknown-uefi`,
       `thumbv6m-none-eabi`, `aarch64-unknown-none`
 

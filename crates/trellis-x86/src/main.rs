@@ -21,7 +21,11 @@ mod acpi;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod console;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod font8x8;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod gdt;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod gop;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod idt;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
@@ -48,8 +52,8 @@ mod x86_hal;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86 {
     use crate::{
-        acpi, console, gdt, idt, manifest, memmap, paging, pci, pci_blk, pmm, syscall, uart16550,
-        user,
+        acpi, console, gdt, gop, idt, manifest, memmap, paging, pci, pci_blk, pmm, syscall,
+        uart16550, user,
     };
     use core::arch::asm;
     use core::panic::PanicInfo;
@@ -70,8 +74,11 @@ mod x86 {
 
         // Everything we need from boot services must be grabbed BEFORE
         // ExitBootServices: the ACPI config table (→ MCFG → ECAM base)
-        // is only valid while boot services run.
+        // is only valid while boot services run. Same for the GOP
+        // protocol — the framebuffer pointer we extract stays valid
+        // afterwards on all firmware we target.
         let ecam = acpi::find_ecam();
+        gop::init();
 
         // Take over the machine. UEFI's page tables (identity map) and
         // long mode carry over until we build our own in kernel_main.
@@ -98,6 +105,9 @@ mod x86 {
         unsafe { asm!("cli", options(nomem, nostack)) };
         memmap::init(memory_map);
         pmm::init();
+        // The GOP framebuffer is firmware-owned RAM the UEFI memory
+        // map may mark allocatable — keep pmm from recycling it.
+        gop::reserve_framebuffer();
 
         // The user image needs its fixed vaddr ranges reserved before
         // page-table pages (allocated from the same pmm) can claim them.
@@ -110,7 +120,10 @@ mod x86 {
 
         // The ECAM window isn't guaranteed to appear in the firmware
         // memory map — map it explicitly (uncached) before PCI probe.
-        // 1 MiB per bus in the segment.
+        // 1 MiB per bus in the segment. Same story for the GOP
+        // framebuffer: it lives in the PCI MMIO hole, outside the
+        // memory map our page tables were built from.
+        gop::map_framebuffer();
         if let Some(e) = ecam {
             let buses = e.end_bus as u64 - e.start_bus as u64 + 1;
             paging::map_range(e.base, buses * 0x10_0000, false);
@@ -121,11 +134,15 @@ mod x86 {
         idt::init();
 
         uart16550::init();
-        // Mirror the log to debugcon AND COM1 — debugcon is the QEMU
-        // dev path; uart0/COM1 is the real-hardware path (P2-5).
+        // Mirror the log to debugcon, COM1, and the GOP screen —
+        // debugcon is the QEMU dev path; uart0/COM1 and GOP are the
+        // real-hardware paths (P2-5). GOP no-ops when unavailable.
         let mut out = console::Dual {
-            a: console::Debugcon,
-            b: uart16550::Uart16550,
+            a: console::Dual {
+                a: console::Debugcon,
+                b: uart16550::Uart16550,
+            },
+            b: gop::Gop,
         };
         let mut kernel = Kernel::new(&mut out);
         kernel.log(Level::Info, "Trellis OS — Zen Zero");

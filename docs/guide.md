@@ -60,6 +60,9 @@ current → `Roadmap.md`/`Todo.md`.
   hotplug: `device_del`/`device_add` on the QEMU monitor drive real
   `Present`/`Absent` transitions (the run script does this
   automatically ~12 s after boot; `TRELLIS_HOTPLUG=0` skips it).
+  The kernel log also mirrors to a GOP text console (font8x8 @2x)
+  for real-hardware bring-up — `crates/trellis-x86/make-usb.sh`
+  builds a bootable USB image (`target/trellis-os-usb.img`).
 
 ## Language & Environment
 
