@@ -274,8 +274,10 @@ memmap `MAX_REGIONS` 256→512 for real firmware maps. A compile-time
 
 **Still open:** persistence on real hardware — no AHCI/NVMe driver
 yet, so the registry boots fresh each boot (same as the QEMU
-usb-storage run). Keyboard/input and storage drivers are the
-honest remainder; candidates for P2-6 scope or a P2-5.5 milestone.
+usb-storage run). **Update:** the Flex 5 has no drive installed at
+all — AHCI/NVMe persistence is moot for this machine; it stays a
+QEMU-only capability until a storage-equipped target arrives.
+Keyboard/input groundwork moves to Phase 3.
 
 **Exit:** ✅ boots on the Flex 5 from USB with a working output
 path (GOP) and real hardware registered; persistence deferred —
