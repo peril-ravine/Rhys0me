@@ -344,3 +344,62 @@ lives, and anything a future reader needs to know.
 - Phase 2 status: P2-0 through P2-6 all done; Flex 5 hardware-
   verified (GOP console, logo, PCI census, kernel idle). Outstanding:
   AHCI/NVMe driver for real-hw persistence, keyboard/input → Phase 3.
+
+## 2026-12-04 — P3-1 input groundwork (first IRQ path)
+
+- Interrupt plumbing: MADT parse in `acpi.rs` (IOAPIC base, LAPIC
+  base, IRQ→GSI ISO overrides, `find_madt` via XSDT "APIC" walk —
+  `with_acpi2` refactored to return the closure value, must run
+  pre-ExitBootServices). New `apic.rs`: LAPIC + IOAPIC init routing
+  only listed GSIs to vector `0x30` (IRQ_VECTOR), spurious `0xFF`;
+  `mask_all` for teardown. IDT gains `gate_irq`/`gate_spurious`
+  stubs pushing a dummy error code into `gate_common`.
+- `input.rs`: probes virtio functions via `PciRoot::enumerate_bus`,
+  classifies by `virtio_device_type()` + `ev_bits` capability —
+  EV_ABS/EV_REL checked BEFORE EV_KEY so tablets → `mouse0`,
+  keyboards → `kbd0`. Per-device 64-entry event rings with TSC
+  timestamps; IRQ handler is ack-only + NEEDS_DRAIN flag, drain runs
+  in thread context (idle loop) to avoid virtqueue races.
+- **`PciTransport::drop` resets the device** — probing transports
+  for non-input virtio functions killed the already-initialized
+  virtio-blk mid-boot. Fix: classify from config space BEFORE
+  constructing any transport.
+- Syscalls 11 `input_poll` / 12 `input_read` — `input_read` does a
+  real `authorize(Read)` grant check; kernel grants each process
+  Read on input devices at startup. `PackedEvent` = 16 B
+  {type,code,value,tsc} evdev-shaped records.
+- `alloc.rs`: page-granular `GlobalAlloc` over pmm (leak-on-dealloc)
+  because `VirtIOInput` needs alloc (Box/String); virtio-drivers
+  gained `features = ["alloc"]`.
+- Verified in QEMU: `apic: 1 input gsis routed` (kbd+tablet share
+  one IRQ line — expected), monitor `sendkey a`/`sendkey ret` produce
+  full press→SYN→release→SYN streams reaching ring 3 via syscalls;
+  snapshot gen carries input grants; hotplug cycle intact. Tablet
+  absolute events untested — HMP `mouse_move` is relative (Deferred).
+- Deferred.md: blocking input wait (IRQ→thread wakeup), absolute
+  pointing verification, MSI/MSI-X for input.
+
+### P3-1 follow-up: latent P2-3 slot-addressing bug found + fixed
+
+- Symptom: proc1 (slot 1) printed only `print_hex` digits — every
+  `SYS_WRITE` of a rodata `MSG_*` static was silently rejected by
+  `ptr_ok`. proc0 unaffected.
+- Root cause: user-demo linked `relocation-model=static` + non-PIE
+  at `IMAGE_BASE=0x2000000` — ALL absolute addresses baked to
+  `0x2000xxx`. Slot 1 loads the same bytes at `0x4000000` but every
+  static/`&[u8]` pointer still said `0x2000xxx` → proc1's syscall
+  buffers pointed into **proc0's image** → `ptr_ok` correctly
+  rejected them (capability model working as designed). proc1 was
+  effectively executing proc0's code copy; only its own stack
+  (runtime rsp-relative) worked.
+- Fix (two parts, both required):
+  1. build.rs: `relocation-model=pic` — all data access becomes
+     RIP-relative, resolving per-slot correctly.
+  2. user-demo: `&[u8]` statics → `[u8; N]` arrays — slice statics
+     store an absolute pointer even under pic (no dynamic relocs in
+     our loader); array `.as_ptr()` is RIP-relative.
+- Verified: both processes now emit full text output; proc1's
+  input section shows `kbd=0x1000d mouse=0x1000e` and complete
+  evdev streams. Lesson recorded: any future pointer-bearing
+  static (incl. `&str`, fmt::Arguments pieces) must be avoided or
+  made runtime-constructed in ring-3 code.

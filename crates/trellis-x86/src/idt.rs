@@ -69,6 +69,8 @@ extern "C" {
     fn gate_gp();
     fn gate_pf();
     fn gate_syscall();
+    fn gate_irq();
+    fn gate_spurious();
 }
 
 // lgdt/lidt operand is 10 bytes: u16 limit + u64 base, NO padding —
@@ -134,6 +136,9 @@ pub fn init() {
         IDT[13] = gate(gate_gp, 0);
         IDT[14] = gate(gate_pf, 0);
         IDT[0x80] = gate(gate_syscall, 3);
+        // P3-1: device IRQs (APIC-routed GSIs) and LAPIC spurious.
+        IDT[0x30] = gate(gate_irq, 0);
+        IDT[0xFF] = gate(gate_spurious, 0);
 
         // SAFETY: fn-pointer → usize is the supported way to take a
         // function's address; stored before lidt can deliver a gate.
@@ -156,6 +161,11 @@ pub extern "C" fn gate_handler(frame: *mut GateFrame) -> u64 {
     let mut f = unsafe { core::ptr::read_unaligned(frame) };
     let rc = if f.vector == 0x80 {
         crate::syscall::dispatch(&mut f)
+    } else if f.vector == 0x30 {
+        crate::input::irq_dispatch();
+        0 // IRQs never kill the interrupted context
+    } else if f.vector == 0xFF {
+        0 // LAPIC spurious — not a real IRQ, no EOI
     } else {
         fault(&mut f)
     };
@@ -244,6 +254,18 @@ global_asm!(
     "gate_syscall:",
     "  push 0",
     "  push 0x80",
+    "  jmp gate_common",
+    // P3-1 IRQ gates — IRQs push no error code, so a dummy 0 keeps
+    // the [vector][error] normalization identical to exceptions.
+    ".globl gate_irq",
+    "gate_irq:",
+    "  push 0",
+    "  push 0x30",
+    "  jmp gate_common",
+    ".globl gate_spurious",
+    "gate_spurious:",
+    "  push 0",
+    "  push 0xFF",
     "  jmp gate_common",
     ".globl gate_common",
     "gate_common:",

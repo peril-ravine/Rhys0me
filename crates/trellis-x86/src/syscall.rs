@@ -15,6 +15,10 @@
 //!   9 = get_pid() → current process's ResourceId raw in rax
 //!  10 = reg_name(id=rdi, buf=rsi, len=rdx) → name bytes copied, → len
 //!       (0 for unnamed, u64::MAX on bad id/buf)
+//!  11 = input_poll(id=rdi) → pending event count (drains first)
+//!  12 = input_read(id=rdi, buf=rsi, len=rdx) → PackedEvents copied,
+//!       → count written. Event = {u64 tsc, u16 type, u16 code,
+//!       u32 value} = 16 bytes, evdev-shaped.
 //!
 //! The kernel registry stays kernel-resident (ADR 0005): ring 3 can
 //! only reach it through these mediated calls. `ResourceId`s ARE now
@@ -132,6 +136,14 @@ pub fn dispatch(f: &mut GateFrame) -> u64 {
         }
         10 => {
             f.rax = sys_reg_name(f.rdi, f.rsi, f.rdx);
+            0
+        }
+        11 => {
+            f.rax = sys_input_poll(f.rdi);
+            0
+        }
+        12 => {
+            f.rax = sys_input_read(f.rdi, f.rsi, f.rdx);
             0
         }
         _ => {
@@ -300,6 +312,29 @@ fn sys_reg_name(id: u64, buf: u64, len: u64) -> u64 {
     let dst = unsafe { slice::from_raw_parts_mut(buf as *mut u8, copy) };
     dst.copy_from_slice(&r.name[..copy]);
     n
+}
+
+/// input_poll(resource_id) → pending event count. Requires a Read
+/// grant on the input device — same capability path as everything
+/// else. Drains the virtqueue first so the count is fresh.
+fn sys_input_poll(id_raw: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let id = ResourceId(id_raw as u32);
+    if k.authorize(pid(), id, Capability::Read).is_err() {
+        return u64::MAX;
+    }
+    crate::input::poll(id)
+}
+
+/// input_read(resource_id, buf, len) → PackedEvents into the user
+/// buffer. `len` is bytes; rounded down to whole 16-byte events.
+fn sys_input_read(id_raw: u64, buf: u64, len: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let id = ResourceId(id_raw as u32);
+    if k.authorize(pid(), id, Capability::Read).is_err() {
+        return u64::MAX;
+    }
+    crate::input::read(id, buf, len)
 }
 
 /// Stable small codes for user space — KernelError has no repr, so

@@ -278,10 +278,11 @@ fn register_device(
 
 /// Enumerate the whole PCI tree once: register every function as a
 /// `Device` resource (deduped by hw_id), record pcie-root-ports for
-/// hotplug polling, and track their children. `claimed` is the hw_id
-/// of a function a driver already bound (e.g. virtio-blk → blk0) —
-/// one hardware function gets one registry record.
-pub fn enumerate(kernel: &mut Kernel, claimed: Option<u64>) {
+/// hotplug polling, and track their children. `claimed` lists the
+/// hw_ids of functions drivers already bound (virtio-blk → blk0,
+/// virtio-input → kbd0/mouse0) — one hardware function gets one
+/// registry record.
+pub fn enumerate(kernel: &mut Kernel, claimed: &[u64]) {
     let cam = cam();
     let mut root = root();
     for bus in bus_range() {
@@ -307,7 +308,7 @@ pub fn enumerate(kernel: &mut Kernel, claimed: Option<u64>) {
                     enable_slot_events(df, cap);
                 }
             }
-            if Some(hid) == claimed {
+            if claimed.contains(&hid) {
                 return; // driver owns this function's registry record
             }
             // Dedupe: restored records carry the same hw_id.

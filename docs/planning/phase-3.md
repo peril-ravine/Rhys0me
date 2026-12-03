@@ -75,7 +75,7 @@ Resolved in [decisions/0006-gui-and-input.md](decisions/0006-gui-and-input.md):
 this spike; Deferred.md already carries the trust-propagation and
 WiFi-absent expectations.
 
-### Milestone P3-1 — Input groundwork on QEMU
+### Milestone P3-1 — Input groundwork on QEMU ✅ done
 
 - USB HID or virtio-input keyboard+mouse on the QEMU x86 target;
   interrupt-driven input path (PIC/APIC or IOAPIC — whichever OVMF
@@ -88,6 +88,24 @@ WiFi-absent expectations.
 
 **Exit:** QEMU boot → press keys/move mouse → ring-3 process sees
 events with timestamps. No GUI yet — just the pipe.
+
+**Landed:** MADT parse (IOAPIC base, IRQ→GSI overrides) → LAPIC+IOAPIC
+routing the input GSIs to vector `0x30` (first IRQ plumbing in the
+project); `virtio-input` kbd+tablet probe via PCI class-code prefilter
+(`PciTransport::drop` resets devices — probing must not touch transports
+for non-input functions); per-device 64-entry event rings with TSC
+timestamps, IRQ = ack-only + thread-context drain; syscalls 11/12
+`input_poll`/`input_read` with real `Read` grant checks; `kbd0`/`mouse0`
+resources named + granted to each process. Verified in QEMU: full
+evdev streams (press→SYN→release→SYN) for `sendkey a`/`sendkey ret`
+reach ring 3 via monitor injection; snapshot v4 carries input grants.
+
+**Bonus fix:** surfaced a latent P2-3 bug — slot-1 processes had
+silently broken rodata pointers since userspace landed (non-PIE
+`relocation-model=static` baked `0x2000xxx` addresses; proc1's
+syscall buffers pointed into proc0's image and `ptr_ok` rightly
+rejected them). Fixed via `relocation-model=pic` + `[u8; N]` message
+arrays — both processes now emit full output.
 
 ### Milestone P3-2 — GUI groundwork: framebuffer → shell
 

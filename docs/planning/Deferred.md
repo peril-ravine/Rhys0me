@@ -73,3 +73,17 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   transitions (native PCIe slot registers — q35 has no ACPI PCIHP
   I/O window). aarch64/QEMU-virt still lacks a hotplug path;
   `set_presence` remains the only mechanism there.
+- **Blocking input wait** — `input_poll`/`input_read` (syscalls
+  11/12) are polled; a ring-3 process spins to notice events. IRQ →
+  thread wakeup (or a wait queue keyed on the event ring) is P3-2+
+  shell work — the display server will want to block on input, not
+  burn a core. Event rings drop-oldest on overflow by design.
+- **Absolute pointing verification** — virtio-tablet registers as
+  `mouse0` and is classified correctly (EV_ABS before EV_KEY), but
+  QEMU's HMP `mouse_move` is relative and produces no tablet events;
+  absolute-axis delivery is unverified until P3-2's shell or a
+  `sendkey`-style tablet injection exists.
+- **MSI/MSI-X for input** — P3-1 routes legacy INTx through IOAPIC;
+  virtio-input MSI-X would drop the shared-IRQ-line coupling and the
+  spurious-IRQ masking dance. Not needed until interrupt load or
+  correctness demands it.

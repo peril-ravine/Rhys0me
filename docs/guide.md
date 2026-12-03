@@ -53,13 +53,26 @@ current → `Roadmap.md`/`Todo.md`.
   embedded `crates/user-demo` binary run in ring 3 under the
   cooperative scheduler — syscall ABI v1 over `int 0x80` (exit,
   write, reg_count, yield, reg_enum, register, authorize, misbehave,
-  snapshot_request, get_pid, reg_name). Each process is an
+  snapshot_request, get_pid, reg_name, input_poll, input_read). Each
+  process is an
   `Application` resource; grants/reputation/audit attribute to its
   registry id. Resources carry flat catalog names (≤16 B — manifest
   names like `uart0`, synthesized `pci:BB:DD.F`, `proc0`/`proc1`);
   `reg_name` fetches them and `find_by_name` is the kernel-side
   discovery primitive — names are metadata, `ResourceId` stays the
   only capability token.
+  virtio-keyboard + virtio-tablet are probed as `VirtIOInput`
+  devices: MADT gives the IOAPIC base + IRQ→GSI overrides, the
+  IOAPIC routes input GSIs to LAPIC vector `0x30`, and each device
+  feeds a 64-entry timestamped event ring (Linux-evdev-shaped
+  `{type,code,value}` records). `input_poll(id)` returns the pending
+  count; `input_read(id, buf, len)` drains `PackedEvent`s — both
+  gated by `Read` grants the kernel issues per process. The IRQ
+  handler only acks + flags; the idle loop drains queues in thread
+  context to avoid virtqueue races. `kbd0`/`mouse0` appear in
+  `reg_enum`; run-x86.sh injects `sendkey a`/`sendkey ret` via the
+  QEMU monitor and ring 3 prints the full press→SYN→release→SYN
+  streams.
   PCI is enumerated over ECAM — every function becomes a `Device`
   resource deduped by `hw_id`, and pcie-root-ports are polled for
   hotplug: `device_del`/`device_add` on the QEMU monitor drive real

@@ -51,7 +51,11 @@ fn main() {
         .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env(
             "RUSTFLAGS",
-            "-C relocation-model=static -C link-args=-no-pie -C link-args=--image-base=0x2000000",
+            // pic (not static): every process slot loads the same ELF
+            // at a different base, so all data access must be
+            // RIP-relative — absolute 0x2000xxx references would
+            // resolve into slot 0's image for every other slot.
+            "-C relocation-model=pic -C link-args=-no-pie -C link-args=--image-base=0x2000000",
         )
         .status()
         .expect("build.rs: failed to spawn cargo for user-demo");

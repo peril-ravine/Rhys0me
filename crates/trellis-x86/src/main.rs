@@ -19,6 +19,10 @@
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod acpi;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod alloc;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod apic;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod console;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod font8x8;
@@ -28,6 +32,8 @@ mod gdt;
 mod gop;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod idt;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod input;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod manifest;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
@@ -52,8 +58,8 @@ mod x86_hal;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86 {
     use crate::{
-        acpi, console, gdt, gop, idt, manifest, memmap, paging, pci, pci_blk, pmm, syscall,
-        uart16550, user,
+        acpi, apic, console, gdt, gop, idt, input, manifest, memmap, paging, pci, pci_blk, pmm,
+        syscall, uart16550, user,
     };
     use core::arch::asm;
     use core::panic::PanicInfo;
@@ -78,6 +84,9 @@ mod x86 {
         // protocol — the framebuffer pointer we extract stays valid
         // afterwards on all firmware we target.
         let ecam = acpi::find_ecam();
+        // MADT must also be grabbed pre-ExitBootServices — the ACPI
+        // config table dies with boot services (P3-1 interrupt path).
+        let madt = acpi::find_madt();
         gop::init();
 
         // Take over the machine. UEFI's page tables (identity map) and
@@ -87,7 +96,7 @@ mod x86 {
         // the input to the P2-2 page allocator.
         let memory_map = unsafe { uefi::boot::exit_boot_services(None) };
 
-        kernel_main(ecam, &memory_map);
+        kernel_main(ecam, madt, &memory_map);
         Status::SUCCESS
     }
 
@@ -97,6 +106,7 @@ mod x86 {
     /// kernel demo, and finally the first ring-3 process.
     fn kernel_main(
         ecam: Option<acpi::EcamRegion>,
+        madt: Option<acpi::MadtInfo>,
         memory_map: &uefi::mem::memory_map::MemoryMapOwned,
     ) -> ! {
         // Mask interrupts until the IDT exists — UEFI may have left
@@ -189,6 +199,35 @@ mod x86 {
             }
         };
 
+        // P3-1: probe virtio-input devices (kbd/mouse) BEFORE
+        // pci::enumerate so their hw_ids join the claimed list — one
+        // hardware function, one registry record. Probe is
+        // interrupt-free; GSIs get routed once MADT is available.
+        let ninput = match ecam_base {
+            Some(base) => {
+                // SAFETY: `base` came from the firmware's MCFG table;
+                // same contract as pci_blk::probe.
+                unsafe { input::probe(base) }
+            }
+            None => 0,
+        };
+
+        // Route only the GSIs input devices assert — every other
+        // line stays masked in the IOAPIC so undrained devices
+        // (virtio-blk polls, virtio-net) can't storm us.
+        if ninput > 0 {
+            if let Some(m) = &madt {
+                let mut gsis = [0u32; 8];
+                let n = input::needed_gsis(m, &mut gsis);
+                if n > 0 {
+                    apic::init(m, &gsis[..n]);
+                    kernel.log_fmt(Level::Info, format_args!("apic: {} input gsis routed", n));
+                }
+            } else {
+                kernel.log(Level::Warn, "no MADT — input interrupts offline");
+            }
+        }
+
         let restored = match blk.as_mut() {
             Some(b) => kernel.restore_snapshot(b).is_ok(),
             None => false,
@@ -208,8 +247,19 @@ mod x86 {
         // resource (hw_id-deduped against restored records), and
         // pcie-root-ports are armed for hotplug polling in the idle
         // loop. Runs after restore so dedupe sees restored hw_ids.
+        // Claimed hids: blk0 + every probed input device.
+        let mut claimed = [0u64; 8];
+        let mut nclaimed = 0usize;
+        if let Some(h) = blk_hid {
+            claimed[nclaimed] = h;
+            nclaimed += 1;
+        }
+        for i in 0..ninput {
+            claimed[nclaimed] = input::hid_at(i);
+            nclaimed += 1;
+        }
         if ecam_base.is_some() {
-            pci::enumerate(&mut kernel, blk_hid);
+            pci::enumerate(&mut kernel, &claimed[..nclaimed]);
         } else {
             kernel.log(Level::Warn, "no ECAM — PCI enumeration offline");
         }
@@ -233,10 +283,21 @@ mod x86 {
             }
         }
 
+        // P3-1: input devices become named resources (kbd0/mouse0)
+        // with a Read grant per process — events are capability-
+        // checked through the normal grant path.
+        input::register_resources(&mut kernel, &pids);
+
         // Hand the kernel to the syscall layer, then run the process
         // set under the cooperative scheduler. Control returns here
         // via kernel_resume as each process yields/exits/faults.
         syscall::set_kernel(&mut kernel);
+        // P3-1: unmask interrupts — IDT gates + APIC routing are
+        // armed, input devices are probed and registered. IRQs now
+        // reach vector 0x30 → irq_dispatch (ack-only) → NEEDS_DRAIN;
+        // thread context drains via syscalls and the idle loop.
+        // SAFETY: sti has no memory effects; all handlers installed.
+        unsafe { asm!("sti", options(nomem, nostack)) };
         if user_ok {
             user::run_all(pids);
         } else {
@@ -261,6 +322,9 @@ mod x86 {
             // P2-4: pciehp poll — presence transitions from
             // device_add/device_del land here as Absent/Present.
             pci::poll(&mut kernel);
+            // P3-1: drain input virtqueues into the event rings —
+            // the IRQ handler only acks; this is where events move.
+            input::drain_all();
             for _ in 0..500_000 {
                 // SAFETY: nop has no memory effects.
                 unsafe { asm!("nop", options(nomem, nostack)) };

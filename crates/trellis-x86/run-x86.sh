@@ -62,6 +62,8 @@ QEMU_ARGS="
     -netdev user,id=net1
     -device pcie-root-port,id=rp1,chassis=1,slot=0
     -device virtio-net-pci,bus=rp1,id=hotnic0,netdev=net1
+    -device virtio-keyboard-pci,id=kbd0
+    -device virtio-tablet-pci,id=mouse0
     -drive if=none,id=trellis-store,file=$IMG,format=raw
     -device virtio-blk-pci,drive=trellis-store
     -drive file=fat:rw:$STAGE,format=raw,if=virtio
@@ -82,15 +84,32 @@ rm -f "$MON"
 qemu-system-x86_64 $QEMU_ARGS &
 QPID=$!
 
-# Let the kernel boot, enumerate PCI, run the user processes, and
-# settle into the idle loop where pciehp::poll lives.
-sleep 12
+# Let the kernel boot (OVMF + snapshot restore ≈ 4-5s), then reach
+# ring 3 where the user demo sits in a bounded input-poll loop.
+# Inject keys via the monitor while it's listening (P3-1 end-to-end:
+# QEMU kbd → INTx → IOAPIC → irq_dispatch → ring → input_read
+# syscall → ring3 print). Too early = QEMU drops input pre-init.
+sleep 6
 
 hmp() {
     echo ">>> monitor: $1"
     printf '%s\n' "$1" | socat - "UNIX-CONNECT:$MON" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tail -3
     sleep 0.3
 }
+
+echo "--- input: sendkey a / ret ---"
+hmp "sendkey a"
+sleep 1
+hmp "sendkey ret"
+sleep 1
+echo "--- input: mouse_move ---"
+hmp "mouse_move 100 50"
+sleep 1
+hmp "mouse_move -40 -20"
+
+# Let the user processes finish their input wait and settle into the
+# kernel idle loop where pciehp::poll + input::drain_all live.
+sleep 7
 
 echo "--- hotplug: device_del hotnic0 ---"
 hmp "device_del hotnic0"
