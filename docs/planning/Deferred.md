@@ -9,10 +9,11 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   fixed-layout snapshot + generation/CRC slot ring over `BlockDevice`;
   see [decisions/0002-persistence-and-manifest.md](decisions/0002-persistence-and-manifest.md).
 - ~~**Trust propagation algorithm**~~ — **deferred to Phase 3 at
-  P2-6**: mechanism is policy over the grant graph (which dependents
-  inherit taint on misbehavior), not plumbing. P2-3 per-process
-  attribution + P1-5 reputation give it somewhere to land; federation
-  is where cross-node propagation actually matters.
+  P2-6; revisit scheduled at P3-5** (ADR 0006): mechanism is policy
+  over the grant graph (which dependents inherit taint on misbehavior),
+  not plumbing. P2-3 per-process attribution + P1-5 reputation give it
+  somewhere to land; Phase 3 adds the question of whether taint flows
+  through the display/input graph.
 - ~~**Actor reputation scoring**~~ — **done in P1-5**:
   `resource-core/reputation.rs` fixed-point port; see
   `docs/planning/Explored-Map.md` (2026-12-03 entry). Remaining:

@@ -18,4 +18,7 @@ to reverse and that future contributors will ask "why?" about.
 
 | ADR | Title | Status |
 |-----|-------|--------|
-| —   | *(none yet — first expected from the Phase 0 design spike)* | — |
+| [0001](0001-resource-model.md) | Resource model & registry paradigm | Accepted |
+| [0002](0002-persistence-and-manifest.md) | Snapshot persistence & manifest | Accepted |
+| [0005](0005-userspace-and-x86-64.md) | x86-64 boot, userspace & process model | Accepted |
+| [0006](0006-gui-and-input.md) | GUI architecture, input model & MBP driver order | Accepted |

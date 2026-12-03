@@ -50,35 +50,30 @@ all *resources* — composites where the vision doc says they belong.
 
 ## Milestones
 
-### Milestone P3-0 — Design spike (ADR output)
+### Milestone P3-0 — Design spike (ADR output) ✅ DONE
 
-Resolve what Phase 3 cannot start without:
+Resolved in [decisions/0006-gui-and-input.md](decisions/0006-gui-and-input.md):
 
-- **GUI architecture.** Where does drawing live? Options: (a) kernel
-  owns fb, userspace asks for blits via syscall (simple, kernel gets
-  fat); (b) fb + input are *resources* with capabilities — a display
-  server process composites windows and owns the scanout buffer, ring-3
-  apps render into shared surfaces (honest to the resource model,
-  more machinery). Recommend (b) staged: kernel keeps a dumb
-  scanout/blit path for boot + panic, display server is the first
-  real composite resource.
-- **Input model.** Keyboard/mouse events as resource reads vs
-  message-passing. Events need timestamps (P1-3 real time exists) and
-  need to reach ring-3 processes — this is the first *interrupt*-driven
-  data path into userspace; the `int 0x80` gate is synchronous, so
-  input needs either a polling syscall, a shared ring buffer, or an
-  IRQ→gate hybrid. Spike sizes this.
-- **Window/compositor model.** Damage-tracked regions vs full redraw;
-  single-surface vs per-window buffers. Keep it minimal — a tiling or
-  single-window shell beats a fake-Windows clone.
-- **MBP driver order.** Which hostile driver first? Recommend
-  backlight + AHCI SATA (friendly anchors prove the port), then
-  applespi input (needed for GUI anyway), WiFi last (likely
-  unfixable — document as `Untrusted`/absent).
-- **ADR numbering.** Next free is **0006** (0003/0004 stay reserved
-  for RJ/federated-updates in Deferred.md).
+- **GUI architecture** — kernel keeps a dumb scanout/blit path for
+  boot/panic; a ring-3 **display-server composite resource** owns the
+  desktop. Framebuffer + input are ordinary resources with grants.
+- **Input model** — IRQ-driven (first interrupt plumbing in the
+  project: IOAPIC/LAPIC) event ring buffers per device, read by ring 3
+  via polled syscall; timestamps from the P1-3 clock; overflow drops
+  oldest + flags.
+- **First composite** — single-surface text shell (background, cursor,
+  live resource list). No windows/theming/metaphors yet.
+- **MBP driver order** — AHCI → backlight/gmux → applespi → WiFi last
+  (likely documented-absent).
+- **Firmware finding** — 2013 MBP is x64 UEFI; `\EFI\BOOT\BOOTX64.EFI`
+  removable-media boot is the documented path. Risk lower than
+  feared; P3-3 confirms on hardware.
+- **ADR numbering** — took **0006** as planned (0003/0004 stay
+  reserved).
 
-Output: `decisions/0006-gui-and-input.md` + spec/Deferred updates.
+**Exit:** ✅ ADR 0006 accepted; no spec Open Questions were gated on
+this spike; Deferred.md already carries the trust-propagation and
+WiFi-absent expectations.
 
 ### Milestone P3-1 — Input groundwork on QEMU
 
