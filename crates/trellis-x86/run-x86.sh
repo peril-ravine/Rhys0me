@@ -19,9 +19,17 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 
 IMG=target/trellis-store-x86.img
+# AHCI disk — exercises ahci.rs (preferred over virtio-blk when
+# present). Separate image so snapshot generations on the two
+# transports don't fight. TRELLIS_AHCI=0 skips the controller for
+# virtio-blk-only regression runs.
+AHCI_IMG=target/trellis-store-ahci.img
 mkdir -p target
 if [ ! -f "$IMG" ]; then
     dd if=/dev/zero of="$IMG" bs=1M count=8 status=none
+fi
+if [ ! -f "$AHCI_IMG" ]; then
+    dd if=/dev/zero of="$AHCI_IMG" bs=1M count=8 status=none
 fi
 
 # OVMF firmware — Debian/Ubuntu package `ovmf` ships these paths.
@@ -66,6 +74,7 @@ QEMU_ARGS="
     -device virtio-tablet-pci,id=mouse0
     -drive if=none,id=trellis-store,file=$IMG,format=raw
     -device virtio-blk-pci,drive=trellis-store
+    $( [ "${TRELLIS_AHCI:-1}" = "0" ] || printf '%s' "-device ich9-ahci,id=ahci -drive if=none,id=ahci-store,file=$AHCI_IMG,format=raw -device ide-hd,drive=ahci-store,bus=ahci.0" )
     -drive file=fat:rw:$STAGE,format=raw,if=virtio
     -debugcon stdio -global isa-debugcon.iobase=0x402
     -serial file:target/x86-serial.log

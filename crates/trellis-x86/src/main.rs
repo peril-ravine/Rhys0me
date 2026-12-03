@@ -19,6 +19,8 @@
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod acpi;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod ahci;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod alloc;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod apic;
@@ -58,17 +60,49 @@ mod x86_hal;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86 {
     use crate::{
-        acpi, apic, console, gdt, gop, idt, input, manifest, memmap, paging, pci, pci_blk, pmm,
-        syscall, uart16550, user,
+        acpi, ahci, apic, console, gdt, gop, idt, input, manifest, memmap, paging, pci, pci_blk,
+        pmm, syscall, uart16550, user,
     };
     use core::arch::asm;
     use core::panic::PanicInfo;
+    use resource_core::snapshot::BlockDevice;
     use resource_core::{
-        Capability, CapabilitySet, PresenceState, ResourceId, ResourceType, TrustLevel,
+        Capability, CapabilitySet, KernelError, PresenceState, ResourceId, ResourceType,
+        TrustLevel,
     };
     use trellis_kernel::log::Level;
     use trellis_kernel::Kernel;
     use uefi::Status;
+
+    /// Snapshot block device — AHCI preferred (the MBP's real SATA
+    /// path), virtio-blk as the QEMU fallback. Concrete enum keeps
+    /// `blk` a plain `Option<Storage>` — no trait-object borrow
+    /// puzzles in the scheduler tick closure.
+    enum Storage {
+        Ahci(ahci::AhciBlk),
+        Virtio(pci_blk::PciBlk),
+    }
+
+    impl BlockDevice for Storage {
+        fn block_count(&self) -> u32 {
+            match self {
+                Self::Ahci(d) => d.block_count(),
+                Self::Virtio(d) => d.block_count(),
+            }
+        }
+        fn read_blocks(&mut self, lba: u32, buf: &mut [u8]) -> Result<(), KernelError> {
+            match self {
+                Self::Ahci(d) => d.read_blocks(lba, buf),
+                Self::Virtio(d) => d.read_blocks(lba, buf),
+            }
+        }
+        fn write_blocks(&mut self, lba: u32, buf: &[u8]) -> Result<(), KernelError> {
+            match self {
+                Self::Ahci(d) => d.write_blocks(lba, buf),
+                Self::Virtio(d) => d.write_blocks(lba, buf),
+            }
+        }
+    }
 
     /// UEFI entry point — runs in boot-services context.
     #[uefi::entry]
@@ -171,25 +205,39 @@ mod x86 {
         // No Clock resource yet on x86-64 — HPET/MC146818 RTC driver is
         // a later milestone; log lines stay unstamped until then.
 
-        // PCI storage: ECAM → PciRoot → virtio-blk. Absent ECAM or
-        // absent device both degrade to "persistence offline". The
-        // probed hw_id tells pci::enumerate this function's registry
-        // record belongs to the blk0 driver, not a generic Device.
+        // PCI storage: ECAM → probe order is AHCI first (the MBP's
+        // real 2.5" SATA path), virtio-blk as the QEMU fallback.
+        // Absent ECAM or absent device both degrade to "persistence
+        // offline". The probed hw_id tells pci::enumerate this
+        // function's registry record belongs to the blk0 driver,
+        // not a generic Device.
         let (mut blk, blk_hid) = match ecam_base {
             Some(base) => {
                 // SAFETY: `base` came from the firmware's own MCFG
                 // table; UEFI identity-maps the ECAM window.
-                match unsafe { pci_blk::PciBlk::probe(base) } {
-                    Some((b, hid)) => {
-                        kernel.log_fmt(
-                            Level::Info,
-                            format_args!("virtio-blk-pci online: {} sectors", b.capacity_sectors()),
-                        );
-                        (Some(b), Some(hid))
-                    }
-                    None => {
-                        kernel.log(Level::Warn, "no virtio-blk-pci — persistence offline");
-                        (None, None)
+                if let Some((d, hid)) = unsafe { ahci::AhciBlk::probe(base) } {
+                    kernel.log_fmt(
+                        Level::Info,
+                        format_args!("ahci-sata online: {} sectors", d.capacity_sectors()),
+                    );
+                    (Some(Storage::Ahci(d)), Some(hid))
+                } else {
+                    // SAFETY: same contract as ahci::probe.
+                    match unsafe { pci_blk::PciBlk::probe(base) } {
+                        Some((b, hid)) => {
+                            kernel.log_fmt(
+                                Level::Info,
+                                format_args!(
+                                    "virtio-blk-pci online: {} sectors",
+                                    b.capacity_sectors()
+                                ),
+                            );
+                            (Some(Storage::Virtio(b)), Some(hid))
+                        }
+                        None => {
+                            kernel.log(Level::Warn, "no ahci/virtio-blk — persistence offline");
+                            (None, None)
+                        }
                     }
                 }
             }
@@ -403,7 +451,7 @@ mod x86 {
     /// Fresh-boot path: board manifest, client grant demo, hostile
     /// input, storage manifest + snapshot save — same shape as the
     /// aarch64 target so behavior is comparable across arches.
-    fn run_demo(kernel: &mut Kernel, blk: Option<&mut pci_blk::PciBlk>) {
+    fn run_demo(kernel: &mut Kernel, blk: Option<&mut Storage>) {
         kernel.register_manifest(manifest::BOARD_MANIFEST);
 
         let client = match kernel.register(
