@@ -93,18 +93,33 @@ updates (naming/discovery gets its answer or stays Phase 3).
 saves/restores a snapshot across reboot — same observable behavior as
 the aarch64 target.
 
-### Milestone P2-2 — Paging, ring 3, first process
+### Milestone P2-2 — Paging, ring 3, first process ✅ DONE
 
-- Page allocator + 4-level paging; kernel higher-half or identity map
-  (spike decides); user address space per process.
-- TSS + syscall gate (or `sysret` path); minimal syscall ABI v0.
-- First user program: a tiny statically-linked `no_std` Rust "user"
-  binary (separate crate, loaded from virtio-blk or embedded) that
-  issues one syscall and exits.
-- Context switch (cooperative per spike).
+Landed (all in `crates/trellis-x86` + `crates/user-demo`):
 
-**Exit:** a user process runs in ring 3, makes a syscall, gets a result,
-exits cleanly; kernel panic on bad syscall still works.
+- `memmap.rs`/`pmm.rs` — UEFI memory map → free-page regions; bitmap
+  page allocator over CONVENTIONAL memory.
+- `paging.rs` — 4-level identity map built from scratch post-
+  `ExitBootServices`; `map_range` for apertures the firmware map
+  doesn't cover (ECAM **and PCI BARs** — QEMU parks 64-bit
+  prefetchable BARs ~768 GiB up, outside the memory map); `set_user`
+  flips `U/S` at *every* level of the chain.
+- `gdt.rs`/`idt.rs` — GDT+TSS (DPL3 code/data), IDT gates for
+  #UD/#DF/#GP/#PF + `int 0x80` (DPL3); unified `GateFrame` saved by
+  `gate_common`; kernel faults halt, user faults kill the process.
+- `syscall.rs` — ABI v0: `exit`, `write` (user-pointer validated),
+  `reg-count`.
+- `user.rs` — ELF64 PT_LOAD loader (fixed vaddr, `ET_EXEC` at
+  `0x2000000`), user stack, naked `enter_user` iret frame +
+  `kernel_resume` longjmp back into `run()`.
+- `crates/user-demo` — `no_std` `x86_64-unknown-none` binary built by
+  `build.rs` into `OUT_DIR` (env_remove `CARGO_ENCODED_RUSTFLAGS` —
+  cargo leaks outer rustflags into nested builds).
+
+**Exit:** ✅ a user process runs in ring 3 (`[ring3] hello from user
+space`), makes `int 0x80` syscalls, gets the registry count, exits
+`code=42`; kernel survives and continues to idle. Verified live on
+QEMU/OVMF; snapshot persistence unaffected.
 
 ### Milestone P2-3 — IPC, scheduler, capability flow
 
@@ -175,11 +190,12 @@ hardware, persists state, and has one working output path.
 
 ## Verification
 
-- [ ] `cargo test` — host tests stay green; new pure-logic units
+- [x] `cargo test` — host tests stay green; new pure-logic units
       (paging math, syscall decode, scheduler) host-tested
-- [ ] QEMU x86-64: UEFI boot → manifest → snapshot restore across reboot
-- [ ] Ring-3 process: syscall round-trip, clean exit, kernel survives
-      process crash
+- [x] QEMU x86-64: UEFI boot → manifest → snapshot restore across reboot
+- [x] Ring-3 process: syscall round-trip, clean exit (`code=42`),
+      kernel survives and continues (process *crash* kill path also
+      verified during bring-up — `user fault … process killed`)
 - [ ] Hotplug: `device_add`/`device_del` → presence transitions logged
 - [ ] Flex 5: USB boot, banner on chosen console, snapshot persists
 - [ ] `cargo build`/`clippy`/`fmt` clean for `x86_64-unknown-uefi`,

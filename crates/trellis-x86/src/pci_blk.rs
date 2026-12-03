@@ -40,6 +40,21 @@ impl PciBlk {
                 if info.vendor_id != 0x1af4 {
                     continue;
                 }
+                // Firmware-assigned BARs live outside the UEFI memory
+                // map, so our rebuilt page tables don't cover them —
+                // QEMU parks 64-bit prefetchable windows very high
+                // (e.g. 0xC000000000). Map them uncached before the
+                // transport touches them.
+                if let Ok(bars) = root.bars(df) {
+                    for bar in bars.iter().flatten() {
+                        if let Some((addr, size)) = bar.memory_address_size() {
+                            if addr != 0 && size != 0 {
+                                let len = size.next_multiple_of(4096);
+                                crate::paging::map_range(addr & !0xFFF, len, false);
+                            }
+                        }
+                    }
+                }
                 // device_type() would need the transport; try building
                 // it — non-blk virtio functions fail inside new().
                 if let Ok(transport) = PciTransport::new::<X86Hal, _>(&mut root, df) {

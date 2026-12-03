@@ -1,0 +1,11 @@
+[package]
+name = "user-demo"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "First Trellis ring-3 user program — syscall demo binary loaded by the x86-64 kernel."
+
+# Standalone package: only ever built for x86_64-unknown-none via
+# trellis-x86's build.rs (non-PIE, fixed vaddrs). Kept out of the
+# workspace so host `cargo build` never tries to link it.
+[workspace]

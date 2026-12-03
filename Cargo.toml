@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# user-demo is a standalone package (own [workspace]) built only for
+# x86_64-unknown-none via trellis-x86's build.rs.
+exclude = ["crates/user-demo"]
 
 [workspace.package]
 edition = "2021"

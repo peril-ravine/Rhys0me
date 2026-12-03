@@ -15,10 +15,8 @@ pub struct EcamRegion {
     /// Physical base of the ECAM memory window.
     pub base: u64,
     /// First PCI bus in this segment.
-    #[allow(dead_code)] // parsed for completeness; probe scans all buses
     pub start_bus: u8,
     /// Last PCI bus in this segment (inclusive).
-    #[allow(dead_code)]
     pub end_bus: u8,
 }
 

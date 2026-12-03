@@ -23,6 +23,16 @@ pub fn write_byte(b: u8) {
 /// through untouched (debugcon treats 0x0a as newline).
 pub struct Debugcon;
 
+/// Write a string to BOTH kernel consoles (debugcon + COM1) — used by
+/// paths that bypass the `Kernel` logger (gate handlers, user-mode
+/// bring-up messages).
+pub fn write_str(s: &str) {
+    for &b in s.as_bytes() {
+        write_byte(b);
+        crate::uart16550::write_byte(b);
+    }
+}
+
 impl Output for Debugcon {
     fn write_str(&mut self, s: &str) {
         for &b in s.as_bytes() {

@@ -21,17 +21,33 @@ mod acpi;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod console;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod gdt;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod idt;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod manifest;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod memmap;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod paging;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod pci_blk;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod pmm;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod syscall;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod uart16550;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod user;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86_hal;
 
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86 {
-    use crate::{acpi, console, manifest, pci_blk, uart16550};
+    use crate::{
+        acpi, console, gdt, idt, manifest, memmap, paging, pci_blk, pmm, syscall, uart16550, user,
+    };
     use core::arch::asm;
     use core::panic::PanicInfo;
     use resource_core::{
@@ -52,21 +68,55 @@ mod x86 {
         // Everything we need from boot services must be grabbed BEFORE
         // ExitBootServices: the ACPI config table (→ MCFG → ECAM base)
         // is only valid while boot services run.
-        let ecam_base = acpi::find_ecam().map(|r| r.base);
+        let ecam = acpi::find_ecam();
 
         // Take over the machine. UEFI's page tables (identity map) and
-        // long mode carry over — kernel proper runs from here on.
+        // long mode carry over until we build our own in kernel_main.
         // SAFETY: standard ExitBootServices contract; we hold no boot-
         // services pointers after this call. The returned memory map is
-        // kept for the P2-2 page allocator.
-        let _memory_map = unsafe { uefi::boot::exit_boot_services(None) };
+        // the input to the P2-2 page allocator.
+        let memory_map = unsafe { uefi::boot::exit_boot_services(None) };
 
-        kernel_main(ecam_base);
+        kernel_main(ecam, &memory_map);
         Status::SUCCESS
     }
 
-    /// Kernel proper — post-boot-services, ring 0, identity-mapped.
-    fn kernel_main(ecam_base: Option<u64>) -> ! {
+    /// Kernel proper — post-boot-services. P2-2 order: snapshot the
+    /// firmware memory map → pmm → reserve the user image range → own
+    /// page tables + CR3 switch → GDT/TSS → IDT → then the usual
+    /// kernel demo, and finally the first ring-3 process.
+    fn kernel_main(
+        ecam: Option<acpi::EcamRegion>,
+        memory_map: &uefi::mem::memory_map::MemoryMapOwned,
+    ) -> ! {
+        // Mask interrupts until the IDT exists — UEFI may have left
+        // the PIC/APIC armed and an IRQ with no gate = triple fault.
+        // SAFETY: cli has no memory effects.
+        unsafe { asm!("cli", options(nomem, nostack)) };
+        memmap::init(memory_map);
+        pmm::init();
+
+        // The user image needs its fixed vaddr range reserved before
+        // page-table pages (allocated from the same pmm) can claim it.
+        let user_ok = user::image_range_ok();
+        if user_ok {
+            user::reserve_image();
+        }
+
+        paging::init_and_switch();
+
+        // The ECAM window isn't guaranteed to appear in the firmware
+        // memory map — map it explicitly (uncached) before PCI probe.
+        // 1 MiB per bus in the segment.
+        if let Some(e) = ecam {
+            let buses = e.end_bus as u64 - e.start_bus as u64 + 1;
+            paging::map_range(e.base, buses * 0x10_0000, false);
+        }
+
+        // SAFETY: boot-time, single-threaded GDT/TSS setup.
+        unsafe { gdt::init() };
+        idt::init();
+
         uart16550::init();
         // Mirror the log to debugcon AND COM1 — debugcon is the QEMU
         // dev path; uart0/COM1 is the real-hardware path (P2-5).
@@ -78,6 +128,7 @@ mod x86 {
         kernel.log(Level::Info, "Trellis OS — Zen Zero");
         kernel.log(Level::Info, "Phase 2 x86-64 bring-up (UEFI/QEMU)");
         kernel.log(Level::Info, "resource registry online");
+        let ecam_base = ecam.map(|r| r.base);
         kernel.log_fmt(
             Level::Info,
             format_args!("ecam base = 0x{:x}", ecam_base.unwrap_or(0)),
@@ -124,6 +175,25 @@ mod x86 {
             verify_restored(&mut kernel);
         } else {
             run_demo(&mut kernel, blk.as_mut());
+        }
+
+        // P2-2: hand the registry to the syscall layer, then run the
+        // first ring-3 process. Kernel survives its exit/fault —
+        // control returns here via kernel_resume.
+        syscall::set_registry(&kernel.registry);
+        if user_ok {
+            match user::run() {
+                Ok(code) => kernel.log_fmt(
+                    Level::Info,
+                    format_args!("user process exited: code={}", code),
+                ),
+                Err(msg) => kernel.log(Level::Warn, msg),
+            }
+        } else {
+            kernel.log(
+                Level::Warn,
+                "user image range not conventional — ring3 skipped",
+            );
         }
 
         kernel.log(Level::Info, "kernel idle");

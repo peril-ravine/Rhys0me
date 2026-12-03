@@ -1,0 +1,49 @@
+//! Builds the ring-3 demo binary and stages it for `include_bytes!`.
+//!
+//! `user-demo` is a standalone package (detached from the workspace —
+//! it only builds for `x86_64-unknown-none`). We invoke cargo with a
+//! *separate* `CARGO_TARGET_DIR` so the nested build can't deadlock
+//! on the outer build's target-dir lock, and pass the non-PIE linker
+//! flags that give the ELF its fixed vaddrs.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    // Only the UEFI target consumes the ELF — host stub builds skip it.
+    if std::env::var("TARGET").unwrap_or_default() != "x86_64-unknown-uefi" {
+        return;
+    }
+
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+    let pkg = PathBuf::from(&manifest_dir).join("../user-demo");
+    let out_dir = std::env::var("OUT_DIR").unwrap();
+    let target_dir = PathBuf::from(&manifest_dir).join("../../target/user-demo-build");
+
+    println!("cargo:rerun-if-changed={}/src/main.rs", pkg.display());
+    println!("cargo:rerun-if-changed={}/Cargo.toml", pkg.display());
+
+    let status = Command::new("cargo")
+        .arg("build")
+        .arg("--manifest-path")
+        .arg(pkg.join("Cargo.toml"))
+        .arg("--target")
+        .arg("x86_64-unknown-none")
+        .current_dir(&pkg)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        // Cargo exports the OUTER build's rustflags to build scripts as
+        // CARGO_ENCODED_RUSTFLAGS, which overrides RUSTFLAGS for this
+        // nested invocation — drop it so our linker flags apply.
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .env(
+            "RUSTFLAGS",
+            "-C relocation-model=static -C link-args=-no-pie -C link-args=--image-base=0x2000000",
+        )
+        .status()
+        .expect("build.rs: failed to spawn cargo for user-demo");
+    assert!(status.success(), "build.rs: user-demo build failed");
+
+    let elf = target_dir.join("x86_64-unknown-none/debug/user-demo");
+    std::fs::copy(&elf, PathBuf::from(&out_dir).join("user-demo.elf"))
+        .expect("build.rs: failed to stage user-demo.elf");
+}
