@@ -235,3 +235,30 @@ lives, and anything a future reader needs to know.
   snapshot restores `res=4 grants=1`, grant `issued_at` round-trips
   (host test uses 1_700_000_000); 32 host tests; all targets build;
   clippy/fmt clean.
+
+## 2026-12-03 — P1-4 trust in anger
+
+- `uart.rs`: `Pl011::new_at(base)`, `read_dr()` (RXFE-gated UARTDR
+  read; error flags in DR bits [11:8] = FE/PE/BE/OE, `DR_ERROR_MASK
+  = 0xF00`), `inject_break()` — loopback (`CR_LBE`) + `LCR_BRK`
+  deposits a real `DR_BE` entry via QEMU's actual PL011 model path
+  (same entry `CHR_EVENT_BREAK` produces). UART1 @ `0x0904_0000`
+  (VIRT_UART1) via second `-serial unix:` chardev.
+- `main.rs`: idle loop busy-polls uart1 RX (no interrupt controller
+  yet — `wfe` could sleep through events); flagged entries →
+  `observe_misbehavior(uart1)` + WARN log with post-demotion trust.
+  Self-test injects 2 breaks at boot → Nominal→Degraded→Untrusted,
+  then `save_snapshot` persists the demoted trust (verified: next
+  boot restores uart1 at untrusted, gen=3).
+- `hostile0` (Sensor, fresh-boot demo): feeds an all-0xA5 buffer
+  through `snapshot::decode_image` → rejected → `observe_misbehavior`
+  → "corrupt data — rejected, trust demoted".
+- uart0/uart1 disambiguation: registry stores no names — uart0 =
+  Device *without* Read cap, uart1 = Device *with* Read cap.
+- **Presence transitions NOT done:** QEMU virt's PL011/virtio-mmio
+  devices are sysbus — `device_del` unsupported; PCIe hotplug
+  (`virtio-blk-pci` + pciehp) is the real path, Phase 2 scope.
+  Documented in Deferred.md.
+- Verified: fresh boot demotes uart1 through the full ladder and
+  persists it; restore keeps untrusted floor; 32 host tests; all
+  targets build; clippy/fmt clean.

@@ -23,6 +23,7 @@ for KERNEL in "$@"; do :; done
 exec qemu-system-aarch64 \
     -M virt -cpu cortex-a53 \
     -nographic -serial mon:stdio \
+    -serial unix:/tmp/trellis-uart1.sock,server=on,wait=off \
     -drive if=none,id=trellis-store,file="$IMG",format=raw \
     -device virtio-blk-device,drive=trellis-store \
     -kernel "$KERNEL"

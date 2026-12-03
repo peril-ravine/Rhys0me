@@ -38,10 +38,32 @@ pub struct Pl011 {
     base: usize,
 }
 
+/// UARTFR bit: receive FIFO empty (no data to read).
+const FR_RXFE: u32 = 1 << 4;
+
+/// UARTDR error-flag bits [11:8]: FE, PE, BE, OE (PL011 TRM; QEMU's
+/// looploopback break injects BE = bit 10).
+pub const DR_ERROR_MASK: u32 = 0xF00;
+
+/// UARTCR bit: loopback enable — TX routes to RX internally (factory
+/// test mode; also the only self-contained way to exercise the RX error
+/// path without a peer).
+const CR_LBE: u32 = 1 << 7;
+
+/// UARTLCR_H bit: send break — with loopback enabled this deposits a
+/// BE-flagged entry in the RX FIFO.
+const LCR_BRK: u32 = 1 << 0;
+
 impl Pl011 {
     /// Console at the QEMU virt PL011 base address.
     pub const fn new() -> Self {
-        Self { base: PL011_BASE }
+        Self::new_at(PL011_BASE)
+    }
+
+    /// PL011 at an arbitrary base — QEMU virt's second port is
+    /// 0x0904_0000.
+    pub const fn new_at(base: usize) -> Self {
+        Self { base }
     }
 
     #[inline]
@@ -103,5 +125,36 @@ impl Pl011 {
             n /= 10;
         }
         self.write_bytes(&buf[i..]);
+    }
+
+    /// Read UARTDR if the RX FIFO holds an entry. The raw value carries
+    /// the received byte in bits [7:0] and error flags in [11:8] —
+    /// mask with [`DR_ERROR_MASK`].
+    pub fn read_dr(&self) -> Option<u32> {
+        // SAFETY: same MMIO invariant as `init`; FR-then-DR is the
+        // architecturally defined receive sequence.
+        unsafe {
+            if self.reg(UARTFR).read_volatile() & FR_RXFE != 0 {
+                return None;
+            }
+            Some(self.reg(UARTDR).read_volatile())
+        }
+    }
+
+    /// Factory-test hook: deposit one break-flagged entry in the RX
+    /// FIFO via loopback + break (the same DR_BE path a real break
+    /// takes). Restores loopback and break state afterwards.
+    pub fn inject_break(&self) {
+        // SAFETY: same MMIO invariant; loopback is a defined PL011
+        // test mode and every register is restored before returning.
+        unsafe {
+            let cr = self.reg(UARTCR).read_volatile();
+            let lcr = self.reg(UARTLCR_H).read_volatile();
+            self.reg(UARTCR)
+                .write_volatile(cr | CR_LBE | CR_UARTEN | CR_TXE | CR_RXE);
+            self.reg(UARTLCR_H).write_volatile(lcr | LCR_BRK);
+            self.reg(UARTLCR_H).write_volatile(lcr);
+            self.reg(UARTCR).write_volatile(cr);
+        }
     }
 }

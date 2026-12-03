@@ -75,6 +75,12 @@ mod aarch64 {
         // Wall clock first — every log line from here on is stamped.
         let rtc = crate::rtc::Pl031::new();
 
+        // Second PL011 — the health-monitored diagnostic port. Its
+        // chardev is a unix socket (run-qemu.sh); the monitor only
+        // reads its RX FIFO for error flags, so no client is needed.
+        let uart1 = uart::Pl011::new_at(0x0904_0000);
+        uart1.init();
+
         let mut kernel = Kernel::new(&mut console);
         kernel.set_clock(&rtc);
         kernel.log(Level::Info, "Trellis OS — Zen Zero");
@@ -108,10 +114,59 @@ mod aarch64 {
             run_demo(&mut kernel, blk.as_mut());
         }
 
+        // uart1 health monitor id — the Read+Write Device (uart0 is
+        // write-only). Works on both fresh and restored registries.
+        let uart1_id = kernel
+            .registry
+            .iter()
+            .find(|r| r.rtype == ResourceType::Device && r.capabilities.contains(Capability::Read))
+            .map(|r| r.id);
+        if uart1_id.is_none() {
+            kernel.log(Level::Warn, "uart1 absent — health monitor offline");
+        }
+
+        // uart1 loopback self-test: two break injections → two RX error
+        // events → trust demotion Nominal→Degraded→Untrusted, then
+        // persisted so the demoted state survives the next boot.
+        uart1.inject_break();
+        uart1.inject_break();
+        poll_uart1(&mut kernel, &uart1, uart1_id);
+        if let Some(b) = blk.as_mut() {
+            let _ = kernel.save_snapshot(b);
+        }
+
         kernel.log(Level::Info, "kernel idle");
         loop {
-            // SAFETY: wfe is always safe; just halts until an event.
-            unsafe { asm!("wfe", options(nomem, nostack)) };
+            poll_uart1(&mut kernel, &uart1, uart1_id);
+            // Busy-poll delay — no interrupt controller fitted yet, so
+            // wfe could sleep through RX events. ~sub-ms per pass.
+            for _ in 0..500_000 {
+                // SAFETY: nop has no memory effects; safe in a delay loop.
+                unsafe { asm!("nop", options(nomem, nostack)) };
+            }
+        }
+    }
+
+    /// Drain uart1's RX FIFO: entries carrying error flags are
+    /// hardware-reported misbehavior → `observe_misbehavior` on the
+    /// uart1 resource (trust demotion, logged with post-demotion trust).
+    fn poll_uart1(kernel: &mut Kernel, uart1: &uart::Pl011, uart1_id: Option<ResourceId>) {
+        let Some(id) = uart1_id else { return };
+        while let Some(dr) = uart1.read_dr() {
+            let errs = dr & uart::DR_ERROR_MASK;
+            if errs == 0 {
+                continue; // clean data byte — nothing to act on yet
+            }
+            let _ = kernel.observe_misbehavior(id);
+            let trust = kernel.registry.get(id).map(|r| r.trust);
+            kernel.log_fmt(
+                Level::Warn,
+                format_args!(
+                    "uart1 rx error flags=0x{:03x} trust={}",
+                    errs,
+                    trellis_kernel::log::trust_str(trust)
+                ),
+            );
         }
     }
 
@@ -135,12 +190,13 @@ mod aarch64 {
             Err(_) => halt(kernel, "fatal: client resource registration failed"),
         };
 
-        // uart0 is the manifest's only Device — recover its id for the
-        // grant demo (the registry stores no names yet).
+        // uart0 is the write-only Device (uart1 offers Read too) —
+        // recover its id for the grant demo; the registry stores no
+        // names, so capabilities are the discriminator.
         let uart_id = kernel
             .registry
             .iter()
-            .find(|r| r.rtype == ResourceType::Device)
+            .find(|r| r.rtype == ResourceType::Device && !r.capabilities.contains(Capability::Read))
             .map(|r| r.id);
         let uart_id = match uart_id {
             Some(id) => id,
@@ -167,6 +223,31 @@ mod aarch64 {
             Err(_) => kernel.log(Level::Error, "unexpected: authorized write denied"),
         }
 
+        // Hostile input path (P1-4): hostile0 "feeds" corrupt data —
+        // the snapshot codec's header check rejects it, and the kernel
+        // demotes the feeder. Real validation, simulated source.
+        let hostile = match kernel.register(
+            ResourceType::Sensor,
+            CapabilitySet::EMPTY.with(Capability::Read),
+            TrustLevel::Nominal,
+            PresenceState::Present,
+            ResourceId::INVALID,
+        ) {
+            Ok(id) => id,
+            Err(_) => halt(kernel, "fatal: hostile0 registration failed"),
+        };
+        let bad = [0xA5u8; resource_core::snapshot::SLOT_SIZE];
+        match resource_core::snapshot::decode_image(&bad) {
+            Err(_) => {
+                let _ = kernel.observe_misbehavior(hostile);
+                kernel.log(
+                    Level::Warn,
+                    "hostile0 fed corrupt data — rejected, trust demoted",
+                );
+            }
+            Ok(_) => kernel.log(Level::Error, "unexpected: hostile data decoded"),
+        }
+
         // The snapshot block device joins the catalog via the storage
         // manifest — only when the probe found hardware.
         if blk.is_some() {
@@ -185,7 +266,12 @@ mod aarch64 {
         let mut client_id = None;
         for r in kernel.registry.iter() {
             match r.rtype {
-                ResourceType::Device if uart_id.is_none() => uart_id = Some(r.id),
+                // uart0 = the write-only Device (uart1 has Read too).
+                ResourceType::Device
+                    if uart_id.is_none() && !r.capabilities.contains(Capability::Read) =>
+                {
+                    uart_id = Some(r.id)
+                }
                 ResourceType::Application if client_id.is_none() => client_id = Some(r.id),
                 _ => {}
             }

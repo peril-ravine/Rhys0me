@@ -21,6 +21,21 @@ pub static BOARD_MANIFEST: &[ManifestEntry] = &[
         driver: register_only,
     },
     ManifestEntry {
+        name: "uart1",
+        compatible: "qemu,pl011",
+        rtype: ResourceType::Device,
+        // Read+Write distinguishes it from uart0 (write-only console) —
+        // the health monitor finds it by capabilities since the
+        // registry stores no names.
+        capabilities: CapabilitySet::EMPTY
+            .with(Capability::Read)
+            .with(Capability::Write),
+        trust: TrustLevel::Nominal,
+        presence: PresenceState::Present,
+        param: 0x0904_0000, // PL011 UART1 MMIO base (VIRT_UART1)
+        driver: register_only,
+    },
+    ManifestEntry {
         name: "rtc0",
         compatible: "arm,pl031",
         rtype: ResourceType::Clock,

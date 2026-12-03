@@ -70,7 +70,14 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       (GRC 20→28 B, slot stride 5→6 blocks, v1 images rejected →
       fresh boot). RP2040 has no clock — untimestamped logs,
       `issued_at=0`. Verified live: stamped logs + v2 restore)
-- [ ] P1-4: trust in anger (driver-reported degradation, hostile input)
+- [x] P1-4: trust in anger (driver-reported degradation, hostile input)
+      — **done 2026-12-02** (uart1 @ `0x0904_0000` monitored: RX error
+      flags → `observe_misbehavior`; loopback+break self-test injects
+      real `DR_BE` events → Nominal→Degraded→Untrusted, persisted via
+      snapshot gen=2/3; `hostile0` feeds corrupt data → codec rejects →
+      demoted. **Presence-via-hotplug deferred:** QEMU virt sysbus
+      devices can't `device_del`; PCIe hotplug is the Phase 2 path —
+      see Deferred.md)
 - [ ] P1-5: actor reputation port (`resource-core/reputation.rs`)
 - [ ] P1-6: Phase 1 review & docs sync
 
