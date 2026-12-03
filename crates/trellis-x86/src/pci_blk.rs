@@ -38,7 +38,7 @@ impl PciBlk {
         let cam = unsafe { MmioCam::new(ecam_base as *mut u8, Cam::Ecam) };
         let mut root = PciRoot::new(cam);
 
-        for bus in 0..=255u8 {
+        for bus in crate::pci::bus_range() {
             for (df, info) in root.enumerate_bus(bus) {
                 if info.vendor_id != 0x1af4 {
                     continue;

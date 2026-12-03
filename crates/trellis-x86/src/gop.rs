@@ -43,6 +43,12 @@ static CH_G: AtomicU64 = AtomicU64::new(0);
 static CH_B: AtomicU64 = AtomicU64::new(0);
 static COL: AtomicUsize = AtomicUsize::new(0);
 static ROW: AtomicUsize = AtomicUsize::new(0);
+/// Display rotation fix-up for firmware that scans the framebuffer
+/// sideways. ROT selects the pre-rotation applied to logical coords:
+///   0 = none, 1 = 90° CW, 2 = 180°, 3 = 90° CCW.
+/// QEMU/OVMF std-VGA is 0. (The Flex 5's sideways text was a
+/// transposed font bug, not panel rotation — kept for real quirks.)
+static ROT: AtomicUsize = AtomicUsize::new(0);
 
 fn fmt() -> Fmt {
     match FORMAT.load(Ordering::Relaxed) {
@@ -141,6 +147,15 @@ pub fn init() {
     BPP.store(bpp, Ordering::Relaxed);
     FORMAT.store(format as usize, Ordering::Relaxed);
 
+    // Panel-orientation fix-up, selected at build time
+    // (TRELLIS_GOP_ROT in make-usb.sh). 0 = identity (QEMU).
+    #[cfg(gop_rot90)]
+    ROT.store(1, Ordering::Relaxed);
+    #[cfg(gop_rot180)]
+    ROT.store(2, Ordering::Relaxed);
+    #[cfg(gop_rot270)]
+    ROT.store(3, Ordering::Relaxed);
+
     clear_screen();
 }
 
@@ -190,19 +205,48 @@ pub fn reserve_framebuffer() {
     crate::pmm::reserve(base & !0xFFF, pages);
 }
 
-#[inline]
-fn put_px(x: usize, y: usize, rgb: u32) {
-    let base = FB.load(Ordering::Relaxed);
-    if base == 0 {
-        return;
-    }
+/// Logical (text-space) dimensions — swapped for quarter turns.
+fn dims() -> (usize, usize) {
     let (w, h) = (
         WIDTH.load(Ordering::Relaxed),
         HEIGHT.load(Ordering::Relaxed),
     );
-    if x >= w || y >= h {
+    match ROT.load(Ordering::Relaxed) {
+        1 | 3 => (h, w),
+        _ => (w, h),
+    }
+}
+
+/// Map a logical pixel to physical framebuffer coords.
+/// Returns None when the logical point falls outside the logical
+/// screen (which is exactly the physical screen, rotated).
+fn to_phys(lx: usize, ly: usize) -> Option<(usize, usize)> {
+    let (w, h) = (
+        WIDTH.load(Ordering::Relaxed),
+        HEIGHT.load(Ordering::Relaxed),
+    );
+    let rot = ROT.load(Ordering::Relaxed);
+    let (lw, lh) = dims();
+    if lx >= lw || ly >= lh {
+        return None;
+    }
+    Some(match rot {
+        1 => (w - 1 - ly, lx),
+        2 => (w - 1 - lx, h - 1 - ly),
+        3 => (ly, h - 1 - lx),
+        _ => (lx, ly),
+    })
+}
+
+#[inline]
+fn put_px(lx: usize, ly: usize, rgb: u32) {
+    let base = FB.load(Ordering::Relaxed);
+    if base == 0 {
         return;
     }
+    let Some((x, y)) = to_phys(lx, ly) else {
+        return;
+    };
     let stride = STRIDE.load(Ordering::Relaxed);
     let bpp = BPP.load(Ordering::Relaxed);
     // SAFETY: bounds checked above; framebuffer is identity-mapped RAM.
@@ -261,38 +305,51 @@ fn fill_rect(x: usize, y: usize, w: usize, h: usize, rgb: u32) {
     }
 }
 
+/// Copy one pixel between logical coords — raw bpp bytes, used by
+/// scroll so it works under every rotation.
+fn copy_px(sx: usize, sy: usize, dx: usize, dy: usize) {
+    let base = FB.load(Ordering::Relaxed);
+    if base == 0 {
+        return;
+    }
+    let (Some((sx, sy)), Some((dx, dy))) = (to_phys(sx, sy), to_phys(dx, dy)) else {
+        return;
+    };
+    let stride = STRIDE.load(Ordering::Relaxed);
+    let bpp = BPP.load(Ordering::Relaxed);
+    // SAFETY: to_phys bounds-checks; src/dst are distinct pixels.
+    unsafe {
+        let s = (base as *const u8).add(sy * stride * bpp + sx * bpp);
+        let d = (base as *mut u8).add(dy * stride * bpp + dx * bpp);
+        core::ptr::copy_nonoverlapping(s, d, bpp);
+    }
+}
+
 fn clear_screen() {
-    let (w, h) = (
-        WIDTH.load(Ordering::Relaxed),
-        HEIGHT.load(Ordering::Relaxed),
-    );
+    let (w, h) = dims();
     fill_rect(0, 0, w, h, 0x000000);
     COL.store(0, Ordering::Relaxed);
     ROW.store(0, Ordering::Relaxed);
 }
 
 fn scroll() {
-    let (w, h) = (
-        WIDTH.load(Ordering::Relaxed),
-        HEIGHT.load(Ordering::Relaxed),
-    );
-    let rows = h / CELL_H;
-    let cols = w / CELL_W;
-    let stride = STRIDE.load(Ordering::Relaxed);
-    let bpp = BPP.load(Ordering::Relaxed);
-    let base = FB.load(Ordering::Relaxed);
-    if base == 0 || rows == 0 {
+    let (lw, lh) = dims();
+    if FB.load(Ordering::Relaxed) == 0 {
         return;
     }
-    let _ = cols;
-    // Move every row up by one cell row, then black out the bottom.
-    let row_bytes = CELL_H * stride * bpp;
-    let total = (rows - 1) * row_bytes;
-    // SAFETY: ranges are inside the framebuffer by construction.
-    unsafe {
-        core::ptr::copy((base as *const u8).add(row_bytes), base as *mut u8, total);
-        core::ptr::write_bytes((base as *mut u8).add(total), 0, row_bytes);
+    let rows = lh / CELL_H;
+    if rows < 2 {
+        return;
     }
+    // Logical-space scroll: every pixel moves up one cell row. The
+    // src row is always CELL_H ahead of dst and we iterate top-down,
+    // so nothing is clobbered before it's read — rotation-agnostic.
+    for y in 0..(rows - 1) * CELL_H {
+        for x in 0..lw {
+            copy_px(x, y + CELL_H, x, y);
+        }
+    }
+    fill_rect(0, (rows - 1) * CELL_H, lw, CELL_H, 0x000000);
     ROW.store(rows - 1, Ordering::Relaxed);
 }
 
@@ -300,12 +357,9 @@ fn draw_glyph(c: u8) {
     let glyph = &FONT[c as usize & 0x7F];
     let col = COL.load(Ordering::Relaxed);
     let row = ROW.load(Ordering::Relaxed);
-    let (w, h) = (
-        WIDTH.load(Ordering::Relaxed),
-        HEIGHT.load(Ordering::Relaxed),
-    );
-    let cols = w / CELL_W;
-    let rows = h / CELL_H;
+    let (lw, lh) = dims();
+    let cols = lw / CELL_W;
+    let rows = lh / CELL_H;
     if col >= cols || row >= rows {
         return;
     }
@@ -313,10 +367,12 @@ fn draw_glyph(c: u8) {
     let oy = row * CELL_H;
     // Black cell background first (glyph is sparse).
     fill_rect(ox, oy, CELL_W, CELL_H, 0x000000);
-    // Column-major font: glyph[col] bit row → SCALE×SCALE block.
-    for (cx, &bits) in glyph.iter().enumerate() {
-        for ry in 0..8 {
-            if bits & (1 << ry) != 0 {
+    // Row-major font: glyph[row] bit col → SCALE×SCALE block.
+    // (The data is rows, not columns — treating bytes as columns
+    // transposes every glyph, which reads as "sideways text".)
+    for (ry, &bits) in glyph.iter().enumerate() {
+        for cx in 0..8 {
+            if bits & (1 << cx) != 0 {
                 fill_rect(ox + cx * SCALE, oy + ry * SCALE, SCALE, SCALE, 0xFFFFFF);
             }
         }
@@ -324,18 +380,14 @@ fn draw_glyph(c: u8) {
 }
 
 fn newline() {
-    let (w, h) = (
-        WIDTH.load(Ordering::Relaxed),
-        HEIGHT.load(Ordering::Relaxed),
-    );
-    let rows = h / CELL_H;
+    let (_lw, lh) = dims();
+    let rows = lh / CELL_H;
     let r = ROW.load(Ordering::Relaxed) + 1;
     if r >= rows {
         scroll();
     } else {
         ROW.store(r, Ordering::Relaxed);
     }
-    let _ = w;
 }
 
 /// Render a string onto the screen — the `Output` sink for the
@@ -350,11 +402,8 @@ pub fn write_str(s: &str) {
             b'\r' => COL.store(0, Ordering::Relaxed),
             0x20..=0x7E => {
                 draw_glyph(b);
-                let (w, _h) = (
-                    WIDTH.load(Ordering::Relaxed),
-                    HEIGHT.load(Ordering::Relaxed),
-                );
-                let cols = w / CELL_W;
+                let (lw, _lh) = dims();
+                let cols = lw / CELL_W;
                 let c = COL.load(Ordering::Relaxed) + 1;
                 if c >= cols {
                     COL.store(0, Ordering::Relaxed);

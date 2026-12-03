@@ -149,7 +149,11 @@ mod x86 {
         kernel.log(Level::Info, "Phase 2 x86-64 bring-up (UEFI/QEMU)");
         kernel.log(Level::Info, "resource registry online");
         let ecam_base = ecam.map(|r| r.base);
-        pci::init(ecam_base.unwrap_or(0));
+        pci::init(ecam.unwrap_or(acpi::EcamRegion {
+            base: 0,
+            start_bus: 0,
+            end_bus: 0,
+        }));
         kernel.log_fmt(
             Level::Info,
             format_args!("ecam base = 0x{:x}", ecam_base.unwrap_or(0)),

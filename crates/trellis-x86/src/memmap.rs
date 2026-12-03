@@ -19,8 +19,10 @@ pub struct Region {
 
 // OVMF produces well over 64 descriptors (every firmware/MMIO hole);
 // truncating dropped the high-memory regions — including the kernel
-// stack — which page-faulted the moment we switched CR3.
-const MAX_REGIONS: usize = 256;
+// stack — which page-faulted the moment we switched CR3. Real
+// firmware (Insyde/Aptio on the Flex 5) can exceed 256, so keep
+// headroom — each entry is 24 bytes.
+const MAX_REGIONS: usize = 512;
 
 static mut REGIONS: [Region; MAX_REGIONS] = [Region {
     ty: 0,

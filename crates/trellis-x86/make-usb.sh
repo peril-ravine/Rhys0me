@@ -19,6 +19,15 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 
+# Some panels scan the GOP framebuffer rotated; the fix-up is
+# compile-time (TRELLIS_GOP_ROT=90/180/270). The Flex 5's "sideways"
+# text turned out to be a transposed font bug, not panel rotation —
+# so the default stays 0. Override only if real hardware proves
+# otherwise, or pass a prebuilt .efi path as $1.
+if [ $# -eq 0 ]; then
+    cargo build -p trellis-x86 --target x86_64-unknown-uefi
+fi
+
 KERNEL=${1:-target/x86_64-unknown-uefi/debug/trellis-x86.efi}
 DISK=${TRELLIS_USB_IMG:-target/trellis-os-usb.img}
 ESP_SIZE_MB=${TRELLIS_USB_ESP_MB:-48}

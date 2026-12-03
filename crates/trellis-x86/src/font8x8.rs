@@ -1,8 +1,11 @@
 //! 8x8 monochrome bitmap font — font8x8_basic by Daniel Hepper
-//! and Marcel Sondaar (Public Domain). Column-major: byte = column,
-//! bit = row, bit 0 = top pixel.
+//! and Marcel Sondaar (Public Domain), transposed to row-major.
 
-/// glyph[c] = 8 column bytes for ASCII/latin-1 char c.
+/// glyph[c] = 8 row bytes for ASCII/latin-1 char c.
+/// Row-major: byte = row (top to bottom), bit i = column i
+/// (bit 0 = leftmost pixel). NOTE: this is the transpose of the
+/// canonical font8x8_basic column-major layout — draw_glyph relies
+/// on this orientation.
 pub static FONT: [[u8; 8]; 128] = [
     [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
     [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],

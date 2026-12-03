@@ -183,9 +183,11 @@ pub(crate) fn write_hex(v: u64) {
     for i in 0..16 {
         buf[15 - i] = hex_digit((v >> (i * 4)) as u8 & 0xF);
     }
-    for &b in &buf {
-        crate::console::write_byte(b);
-        crate::uart16550::write_byte(b);
+    // console::write_str fans out to debugcon + COM1 + GOP — the
+    // per-byte path skipped GOP, which is the only console real
+    // hardware has.
+    if let Ok(s) = core::str::from_utf8(&buf) {
+        crate::console::write_str(s);
     }
 }
 

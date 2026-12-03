@@ -85,6 +85,12 @@ struct Tracked {
 }
 
 static mut ECAM_BASE: u64 = 0;
+/// MCFG segment bus range — scans MUST stay inside it: the ECAM
+/// window is mapped only for these buses, and reads past the end
+/// page-fault (real firmware exposes a smaller window than QEMU's
+/// 0–255, which is what killed the first Flex 5 boot).
+static mut BUS_MIN: u8 = 0;
+static mut BUS_MAX: u8 = 255;
 static mut PORTS: [Port; MAX_PORTS] = [Port {
     df: DeviceFunction {
         bus: 0,
@@ -103,10 +109,23 @@ static mut TRACKED: [Tracked; MAX_TRACKED] = [Tracked {
 }; MAX_TRACKED];
 static mut NTRACKED: usize = 0;
 
-/// Install the ECAM base — call once after ACPI/MCFG parsing.
-pub fn init(ecam_base: u64) {
+/// Install the ECAM window — call once after ACPI/MCFG parsing.
+/// `region` carries the firmware's bus range; scans are bounded by
+/// it so we never touch ECAM space the page tables don't map.
+pub fn init(region: crate::acpi::EcamRegion) {
     // SAFETY: single-threaded boot path.
-    unsafe { ECAM_BASE = ecam_base }
+    unsafe {
+        ECAM_BASE = region.base;
+        BUS_MIN = region.start_bus;
+        BUS_MAX = region.end_bus;
+    }
+}
+
+/// Buses covered by the MCFG segment — for drivers that scan PCI
+/// themselves (pci_blk::probe).
+pub(crate) fn bus_range() -> core::ops::RangeInclusive<u8> {
+    // SAFETY: written once by init before any PCI access.
+    unsafe { BUS_MIN..=BUS_MAX }
 }
 
 fn ecam() -> u64 {
@@ -225,7 +244,7 @@ pub(crate) fn map_bars(root: &mut PciRoot<MmioCam<'static>>, df: DeviceFunction)
 pub fn enumerate(kernel: &mut Kernel, claimed: Option<u64>) {
     let cam = cam();
     let mut root = root();
-    for bus in 0..=255u8 {
+    for bus in bus_range() {
         scan_bus(&cam, bus, |df, vendor, device, class, sub| {
             let hid = hw_id(df, vendor, device, class);
             // Root ports are recorded for hotplug polling regardless

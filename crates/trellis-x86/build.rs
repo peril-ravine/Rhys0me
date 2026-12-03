@@ -23,6 +23,20 @@ fn main() {
     println!("cargo:rerun-if-changed={}/src/main.rs", pkg.display());
     println!("cargo:rerun-if-changed={}/Cargo.toml", pkg.display());
 
+    // GOP rotation fix-up for panels whose firmware scans the
+    // framebuffer sideways (Flex 5: letter tops point left → 90).
+    // make-usb.sh sets TRELLIS_GOP_ROT; QEMU builds leave it unset.
+    println!("cargo:rerun-if-env-changed=TRELLIS_GOP_ROT");
+    println!("cargo::rustc-check-cfg=cfg(gop_rot90)");
+    println!("cargo::rustc-check-cfg=cfg(gop_rot180)");
+    println!("cargo::rustc-check-cfg=cfg(gop_rot270)");
+    match std::env::var("TRELLIS_GOP_ROT").as_deref() {
+        Ok("90") => println!("cargo:rustc-cfg=gop_rot90"),
+        Ok("180") => println!("cargo:rustc-cfg=gop_rot180"),
+        Ok("270") => println!("cargo:rustc-cfg=gop_rot270"),
+        _ => {}
+    }
+
     let status = Command::new("cargo")
         .arg("build")
         .arg("--manifest-path")
