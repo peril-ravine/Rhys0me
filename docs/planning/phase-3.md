@@ -170,6 +170,14 @@ proof lands in P3-4 step zero.
 
 ### Milestone P3-4 — MBP bring-up (hardware-gated)
 
+**Prep landed (QEMU-verified):** `ahci.rs` — raw HBA MMIO driver,
+probe → COMRESET → IDENTIFY → `BlockDevice` over command slot 0 +
+bounce buffer; preferred over virtio-blk when both exist (MBP has
+no virtio). QEMU `ich9-ahci`+`ide-hd` round-trip verified:
+save gen=1/2 → cold boot → restore → gen=3. Two hardware-level
+gotchas documented in Explored-Map (PxSIG needs port-start first;
+ATA sector count lives in CFIS bytes 12-13, not features).
+
 - Boot the MBP from USB, same playbook as Flex 5: logo, log, PCI
   census, ring-3 processes.
 - AHCI driver if the bay has a drive → real persistence on real

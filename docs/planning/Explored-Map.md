@@ -455,3 +455,29 @@ lives, and anything a future reader needs to know.
   persistence path. WiFi/BT/audio/camera/SD documented absent.
 - Known quirk noted: SD-reader hardware fault can slow boot with
   USB errors on this model.
+
+## 2026-12-04 — P3-4 prep: AHCI driver (QEMU-verified)
+
+- `crates/trellis-x86/src/ahci.rs` — raw HBA MMIO: PCI class
+  01.06.01 scan, HBA reset + BOHC ownership claim, per-port
+  COMRESET, PxSIG check, IDENTIFY DEVICE, `BlockDevice` via
+  command slot 0 + 64 KiB bounce. DMA buffers = pmm pages
+  (identity-mapped). No IRQs — polled PxCI, same model as
+  virtio-blk.
+- `blk` is now a concrete `Storage` enum (Ahci preferred,
+  Virtio fallback) — avoids trait-object borrow issues in the
+  scheduler tick closure.
+- QEMU: `ich9-ahci` + `ide-hd` on its own raw image, gated by
+  `TRELLIS_AHCI=0`. Verified save gen=1/2 → cold boot → restore
+  → gen=3 on the AHCI disk alone.
+- **Hardware gotcha 1:** PxSIG reads 0xFFFFFFFF until the port is
+  started (PxCMD FRE|ST) — interface detection runs at port
+  start, not at COMRESET. Check SIG after, not before.
+- **Hardware gotcha 2:** ATA DMA sector count lives in CFIS
+  bytes 12-13 (sector-count taskfile), NOT bytes 3/11
+  (features). Misplaced count → device writes 0 sectors and the
+  command "succeeds" — silent data loss that only a disk-image
+  hexdump caught.
+- Probe order note: AHCI probe runs BEFORE virtio-blk, so in QEMU
+  (which has both) the AHCI disk wins; virtio-blk still gets a
+  generic pci Device registry record, not blk0.
