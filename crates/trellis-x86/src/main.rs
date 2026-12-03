@@ -78,6 +78,10 @@ mod x86 {
         kernel.log(Level::Info, "Trellis OS — Zen Zero");
         kernel.log(Level::Info, "Phase 2 x86-64 bring-up (UEFI/QEMU)");
         kernel.log(Level::Info, "resource registry online");
+        kernel.log_fmt(
+            Level::Info,
+            format_args!("ecam base = 0x{:x}", ecam_base.unwrap_or(0)),
+        );
         // No Clock resource yet on x86-64 — HPET/MC146818 RTC driver is
         // a later milestone; log lines stay unstamped until then.
 

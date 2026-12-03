@@ -65,19 +65,22 @@ pub fn find_ecam() -> Option<EcamRegion> {
 /// # Safety
 /// `xsdt` must point at a valid ACPI XSDT (checked signature inside).
 unsafe fn parse_xsdt_mcfg(xsdt: *const u8) -> Option<EcamRegion> {
-    // XSDT header: sig[0..4], length u32 @4, entry_count u32 @76,
-    // entries u64[] @80.
+    // XSDT layout: standard 36-byte ACPI header (sig[0..4], length
+    // u32 @4, ...), then an array of u64 table pointers starting at
+    // offset 36. Entry count = (length - 36) / 8 — XSDT has no count
+    // field (unlike what RSDT/XSDT confusion suggests).
     // SAFETY: caller guarantees a valid XSDT pointer from firmware.
-    let (sig_ok, count, entries) = unsafe {
+    let (sig_ok, length, entries) = unsafe {
         (
             core::slice::from_raw_parts(xsdt, 4) == b"XSDT",
-            (xsdt.add(76) as *const u32).read_unaligned() as usize,
-            xsdt.add(80) as *const u64,
+            (xsdt.add(4) as *const u32).read_unaligned() as usize,
+            xsdt.add(36) as *const u64,
         )
     };
-    if !sig_ok {
+    if !sig_ok || length < 36 {
         return None;
     }
+    let count = (length - 36) / 8;
     for i in 0..count {
         // SAFETY: entries are within the XSDT's declared length; each
         // points at an ACPI table header (sig[0..4], length u32 @4).
@@ -86,11 +89,20 @@ unsafe fn parse_xsdt_mcfg(xsdt: *const u8) -> Option<EcamRegion> {
         if !is_mcfg {
             continue;
         }
-        // MCFG records start at offset 36; each is 16 bytes:
-        // base u64, seg u16, start_bus u8, end_bus u8, reserved u32.
-        // SAFETY: MCFG table layout is fixed; we only read the first
-        // record which every conforming firmware provides.
-        let rec = unsafe { table.add(36) };
+        // MCFG entries are 16 bytes: base u64, seg u16, start_bus u8,
+        // end_bus u8, reserved u32. Spec says they follow the 36-byte
+        // header — but OVMF/q35 pads to a 44-byte header (observed:
+        // table len 60 = 44 + one entry; base 0xE0000000, buses 0–255).
+        // Disambiguate by which offset makes (len - off) a multiple of
+        // 16, preferring the spec offset.
+        let table_len = unsafe { (table.add(4) as *const u32).read_unaligned() } as usize;
+        let entries_off = [36usize, 44]
+            .into_iter()
+            .find(|&off| table_len >= off && (table_len - off).is_multiple_of(16))
+            .unwrap_or(36);
+        // SAFETY: MCFG layout fixed; first record is what every
+        // conforming firmware provides.
+        let rec = unsafe { table.add(entries_off) };
         return Some(EcamRegion {
             base: unsafe { (rec as *const u64).read_unaligned() },
             start_bus: unsafe { *rec.add(10) },

@@ -8,9 +8,10 @@
 # layout a real USB stick needs — P2-5 reuses it), and boots under
 # OVMF.
 #
-# Output paths:
+# Output paths (can't both use stdio — debugcon is primary since the
+# panic path writes only there; COM1 mirrors to a log file):
 #   -debugcon stdio        → port 0x402, primary kernel log
-#   -serial stdio          → 16550 COM1 (uart0 catalog device)
+#   -serial file:...       → 16550 COM1 (uart0 catalog device)
 #   isa-debug-exit         → QEMU exits when the kernel writes 0xf4
 set -eu
 
@@ -55,6 +56,6 @@ exec qemu-system-x86_64 \
     -device virtio-blk-pci,drive=trellis-store \
     -drive file=fat:rw:"$STAGE",format=raw,if=virtio \
     -debugcon stdio -global isa-debugcon.iobase=0x402 \
-    -serial stdio \
+    -serial file:target/x86-serial.log \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     -boot order=c
