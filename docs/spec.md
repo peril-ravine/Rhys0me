@@ -240,9 +240,9 @@ resource. One afternoon of work, mostly software.
 
 ## Open Questions
 
-- Resource naming and discovery scheme.
+- Resource naming and discovery scheme — Phase 2.
 - ~~How trust levels propagate through shared resources.~~ (mechanism
-  deferred; direction confirmed — taint flows to dependents)
+  deferred to Phase 2; direction confirmed — taint flows to dependents)
 - ~~Persistence format for the resource registry.~~ **Resolved** —
   versioned fixed-layout snapshot + generation/CRC slot ring over a
   `Storage` resource; see

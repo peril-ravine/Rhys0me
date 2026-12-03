@@ -288,3 +288,21 @@ lives, and anything a future reader needs to know.
   snapshot v3 integration deferred (noted for P1-6 review).
 - Verified live: `grant 1 grantee_rep=standard` on fresh QEMU boot;
   52 host tests; all targets build; clippy/fmt clean.
+
+## 2026-12-03 — P1-6 Phase 1 review & docs sync
+
+- spec.md Open Questions: persistence already resolved (ADR 0002);
+  trust-propagation mechanism marked Phase 2 (direction confirmed —
+  taint flows to dependents); naming/discovery marked Phase 2 — the
+  only open question left.
+- Deferred.md triage: persistence + reputation struck through as done;
+  RJ policy entry updated — P1-3/P1-5 dependencies landed, ready for
+  `decisions/0003` when prioritized; federated-updates entry updated —
+  reputation axis exists (enforcement pending); trust-propagation and
+  PCIe-hotplug presence items stay deferred to Phase 2.
+- phase-1.md verification checklist fully annotated; Todo/Roadmap
+  current. Phase 1 software scope complete.
+- Outstanding (unchanged): RP2040 flash verification needs hardware +
+  picotool/probe-rs; reputation snapshot persistence and threshold
+  enforcement deferred; naming/discovery, trust-propagation mechanism,
+  PCIe hotplug all Phase 2.

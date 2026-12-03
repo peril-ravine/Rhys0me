@@ -89,7 +89,14 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       enforced. Axes kept separate per ADR 0001. 18 new host tests
       porting the PHP scoring cases; reputation not yet persisted —
       rebuilt from events, snapshot integration deferred)
-- [ ] P1-6: Phase 1 review & docs sync
+- [x] P1-6: Phase 1 review & docs sync
+      — **done 2026-12-03** (spec Open Questions synced — only naming/
+      discovery remains, marked Phase 2; trust-propagation mechanism
+      confirmed direction, deferred Phase 2; Deferred.md pruned —
+      persistence + reputation marked done, RJ entry unblocked now P1-5
+      landed, federated-updates gaps updated; phase-1.md verification
+      checklist annotated; Progress docs current. **Phase 1 complete
+      pending hardware flash verification**)
 
 ## Parallel / unblocked
 

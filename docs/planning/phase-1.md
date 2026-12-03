@@ -145,14 +145,17 @@ reputation on grant decisions; no conflation with `TrustLevel`.
 
 ## Verification
 
-- [ ] `cargo test` — snapshot codec round-trips, torn-write recovery,
-      reputation scoring cases
-- [ ] QEMU: persistence survives reboot; timestamps in log; trust
-      demotion on real device events
-- [ ] `cargo build` clean for `thumbv6m-none-eabi` + `aarch64-unknown-none`;
+- [x] `cargo test` — snapshot codec round-trips, torn-write recovery,
+      reputation scoring cases (52 host tests total)
+- [x] QEMU: persistence survives reboot (gen=1→2→3 verified); timestamps
+      in every log line (`[YYYY-MM-DD HH:MM:SSZ]`); trust demotion on
+      real device events (PL011 break test mode → DR_BE → demotion,
+      persisted across boots)
+- [x] `cargo build` clean for `thumbv6m-none-eabi` + `aarch64-unknown-none`;
       clippy/fmt clean
-- [ ] Manifest-driven registration on both targets
-- [ ] No `unwrap`/`expect` in kernel paths; `// SAFETY:` on every `unsafe`
+- [x] Manifest-driven registration on both targets (QEMU board+storage
+      manifests; RP2040 example manifest)
+- [x] No `unwrap`/`expect` in kernel paths; `// SAFETY:` on every `unsafe`
 
 ## Risks / Considerations
 

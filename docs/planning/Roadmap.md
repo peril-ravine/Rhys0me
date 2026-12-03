@@ -12,7 +12,7 @@ Source of truth for phases: [spec.md](../../spec.md) §Roadmap.
 | Phase | Goal | Status |
 |-------|------|--------|
 | 0 | QEMU + RP2040: bare-metal Rust skeleton, UART, resource registry | **Software complete** — M0–M6 done ([ADR 0001](decisions/0001-resource-model.md)); only outstanding item: flash Pico + verify banner/LED (needs hardware + picotool/probe-rs) — see [phase-0.md](phase-0.md) |
-| 1 | Real MCU hardware (Pico first): resource drivers, trust levels, persistence | **In progress** — P1-0 ADR 0002 + P1-1 persistence codec/virtio-blk + P1-2 catalog manifest + P1-3 real time + P1-4 trust-in-anger + P1-5 reputation port done (UART error events + hostile input drive trust demotion, persisted; actor reputation scored/logged on a separate axis); C20 Pro dropped as host (BLE resource instead) — [phase-1.md](phase-1.md) |
+| 1 | Real MCU hardware (Pico first): resource drivers, trust levels, persistence | **Software complete** — P1-0 through P1-6 done ([ADR 0002](decisions/0002-persistence-and-manifest.md)): snapshot persistence over virtio-blk, manifest-driven catalogs, PL031 real time, trust demotion on real UART events, actor reputation port; C20 Pro dropped as host (BLE resource instead); outstanding: RP2040 flash verification needs hardware — [phase-1.md](phase-1.md) |
 | 2 | Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes | Not started |
 | 3 | 2013 MBP: hostile-hardware driver work; GUI groundwork | Not started |
 | 4 | Android phone: mobile-class OS; requires device selection research | Not started |

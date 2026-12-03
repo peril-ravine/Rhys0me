@@ -5,13 +5,17 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 
 ## Deferred from Phase 0 (do not pull forward)
 
-- **Registry persistence format** — spec open question; Phase 1. Needs a
-  storage story first (flash layout on RP2040, wear-leveling?).
+- ~~**Registry persistence format**~~ — **done in P1-1**: versioned
+  fixed-layout snapshot + generation/CRC slot ring over `BlockDevice`;
+  see [decisions/0002-persistence-and-manifest.md](decisions/0002-persistence-and-manifest.md).
 - **Trust propagation algorithm** — spec open question; how taint flows
-  through the resource graph. Phase 1+.
-- **Actor reputation scoring** — port of platform `ReputationCalculator`
-  concepts (decay, conflict resolution, tiers). Phase 1+; design captured
-  in the M0 spike ADR.
+  through the resource graph. Direction confirmed (taint flows to
+  dependents); mechanism Phase 2.
+- ~~**Actor reputation scoring**~~ — **done in P1-5**:
+  `resource-core/reputation.rs` fixed-point port; see
+  `docs/planning/Explored-Map.md` (2026-12-03 entry). Remaining:
+  snapshot persistence of reputation state (heuristic, rebuilt from
+  events) and threshold enforcement — both later phases.
 - **Crypto tokens** (`ReputationToken`, `TrustProof` HMAC equivalents) —
   Phase 2+ federation.
 - **Gossip / federation message envelope** — Phase 3+; vocabulary borrow
@@ -27,8 +31,8 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   fires immediately — RJ decides what happens *after* containment.
   Depends on P1-3 real time (case timelines, probation windows) and
   P1-5 reputation (outcomes feed actor standing; `TrustProof`-style
-  attestations are the federated "circle" mechanism). Candidate for
-  `decisions/0003-*.md` once P1-5 lands.
+  attestations are the federated "circle" mechanism) — **both landed**;
+  ready to draft as `decisions/0003-*.md` when prioritized.
 - **Federated updates** — vision concept from `TrellisOS.md`: updates
   propagate via federation gossip; unverified packages are not
   forwarded; negative attestations alert the fleet; mitigation is
@@ -40,10 +44,11 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   the mechanism behind the 2010 "system that creates itself" note in
   TrellisOS.md History. **Gaps:** needs asymmetric signature scheme
   (HMAC `TrustProof` is symmetric — CRC catches corruption, not
-  malice); alert channel has a Sybil problem until P1-5 reputation
-  weights attestations; propagation needs Phase 2+ federation, but the
-  update *format* + dual-slot discipline could be designed in Phase 1
-  against virtio-blk. Candidate for `decisions/0004-*.md` when
+  malice); alert channel has a Sybil problem until reputation weights
+  attestations — **P1-5 reputation now exists** (score/tier axes in
+  place; enforcement still pending); propagation needs Phase 2+
+  federation, but the update *format* + dual-slot discipline could be
+  designed against virtio-blk. Candidate for `decisions/0004-*.md` when
   federation work starts.
 - ~~**C20 Pro as host**~~ — **closed 2026-12-02**: RTL8763EWE, partner-
   gated SDK, signed BLE DFU. Rescoped to BLE *resource* (Phase 2+);
