@@ -71,6 +71,9 @@ impl<'a> Kernel<'a> {
             match (entry.driver)(self, entry) {
                 Ok(id) => {
                     registered += 1;
+                    // Catalog name lands on the record — discovery
+                    // metadata, not a security boundary (P2-6).
+                    let _ = self.set_name(id, entry.name);
                     self.log_fmt(
                         Level::Info,
                         format_args!(

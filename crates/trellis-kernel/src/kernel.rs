@@ -104,6 +104,13 @@ impl<'a> Kernel<'a> {
         result
     }
 
+    /// Assign a catalog name — manifest names, synthesized bus names,
+    /// process names (P2-6). Metadata for humans/discovery; `ResourceId`
+    /// remains the only capability token.
+    pub fn set_name(&mut self, id: ResourceId, name: &str) -> Result<(), KernelError> {
+        self.registry.set_name(id, name)
+    }
+
     /// Presence transition — logged when the state actually changes
     /// (hotplug events are rare; the log is the audit trail).
     pub fn set_presence(

@@ -281,18 +281,29 @@ honest remainder; candidates for P2-6 scope or a P2-5.5 milestone.
 path (GOP) and real hardware registered; persistence deferred —
 no block driver exists for the laptop's storage yet.
 
-### Milestone P2-6 — Naming/discovery + Phase 2 review
+### Milestone P2-6 — Naming/discovery + Phase 2 review ✅ DONE
 
-- Resource naming and discovery scheme — the last open spec question.
-  Candidates: flat names in manifest (Phase 1 status quo), hierarchical
-  paths (`/dev/uart0`-style), content/compatible-based discovery.
-  Decide minimally; full discovery protocol is federation-era.
-- Trust-propagation mechanism — direction confirmed in Phase 1
-  (taint flows to dependents); Phase 2 has the process graph to make it
-  real. Scope it or defer explicitly.
+- **Naming/discovery resolved** (last spec open question): flat
+  catalog names on `Resource` — `NAME_LEN = 16`, `set_name`,
+  `find_by_name`. Names come from the manifest (`entry.name` applied
+  at registration), synthesized PCI names (`pci:BB:DD.F` for every
+  enumerated function — stable across hotplug and snapshot restore
+  since they derive from BDF), and kernel-assigned process names
+  (`proc0`/`proc1`). Discovery to ring 3 via new syscall 10
+  `reg_name(id, buf, len)`; user-demo fetches `uart0`'s name back.
+  Names are metadata, never a security boundary — `ResourceId`
+  remains the only capability token. Snapshot format bumped to v4
+  (name field in records; old images rejected → fresh boot).
+  Hierarchical paths (`/dev/…`) deferred to federation era.
+- **Trust propagation: deferred to Phase 3** — the mechanism (which
+  dependents inherit taint when a resource misbehaves) is policy over
+  the grant graph, not plumbing; P2-3's per-process attribution +
+  P1-5 reputation give it somewhere to land. Recorded in Deferred.md.
 - Progress docs sync, verification checklist, Deferred.md triage.
 
-**Exit:** docs and code agree; all builds/tests green on all targets.
+**Exit:** ✅ docs and code agree; all builds/tests green on all
+targets; naming verified end-to-end in QEMU (`name(uart0) = uart0`
+through the syscall gate, names survive snapshot v4 restore).
 
 ## Files to Create (execution)
 
@@ -313,9 +324,10 @@ no block driver exists for the laptop's storage yet.
       kernel survives and continues (process *crash* kill path also
       verified during bring-up — `user fault … process killed`)
 - [x] Hotplug: `device_add`/`device_del` → presence transitions logged
-- [ ] Flex 5: USB boot, banner on chosen console, snapshot persists
-      *(image + GOP console ready — `make-usb.sh`; awaiting hardware)*
-- [ ] `cargo build`/`clippy`/`fmt` clean for `x86_64-unknown-uefi`,
+- [x] Flex 5: USB boot, banner on chosen console, snapshot persists
+      *(GOP console + logo verified on hardware; persistence deferred —
+      no AHCI/NVMe driver yet)*
+- [x] `cargo build`/`clippy`/`fmt` clean for `x86_64-unknown-uefi`,
       `thumbv6m-none-eabi`, `aarch64-unknown-none`
 
 ## Risks / Considerations

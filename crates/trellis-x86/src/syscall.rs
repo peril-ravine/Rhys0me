@@ -13,6 +13,8 @@
 //!   7 = misbehave(resource_id=rdi) → observe_misbehavior, → 0 / err
 //!   8 = snapshot_request() → kernel saves a snapshot after run_all
 //!   9 = get_pid() → current process's ResourceId raw in rax
+//!  10 = reg_name(id=rdi, buf=rsi, len=rdx) → name bytes copied, → len
+//!       (0 for unnamed, u64::MAX on bad id/buf)
 //!
 //! The kernel registry stays kernel-resident (ADR 0005): ring 3 can
 //! only reach it through these mediated calls. `ResourceId`s ARE now
@@ -126,6 +128,10 @@ pub fn dispatch(f: &mut GateFrame) -> u64 {
         }
         9 => {
             f.rax = user::current_pid();
+            0
+        }
+        10 => {
+            f.rax = sys_reg_name(f.rdi, f.rsi, f.rdx);
             0
         }
         _ => {
@@ -271,6 +277,29 @@ fn sys_misbehave(resource_id: u64) -> u64 {
         Ok(()) => 0,
         Err(e) => err_code(e),
     }
+}
+
+/// Fetch a resource's catalog name into a user buffer. Returns the
+/// name length (≤ NAME_LEN, 0 when unnamed); u64::MAX on bad id or
+/// buffer. Buffer may be NULL with len 0 → just query the length.
+fn sys_reg_name(id: u64, buf: u64, len: u64) -> u64 {
+    let Some(k) = kernel() else { return u64::MAX };
+    let Some(r) = k.registry.get(ResourceId(id as u32)) else {
+        return u64::MAX;
+    };
+    let n = r.name_len() as u64;
+    if len == 0 {
+        return if buf == 0 { n } else { u64::MAX };
+    }
+    if !user::ptr_ok(buf, len) {
+        return u64::MAX;
+    }
+    let copy = (len as usize).min(n as usize);
+    // SAFETY: ptr_ok verified [buf, buf+len) lies in U/S pages;
+    // supervisor writes are unrestricted by the U/S bit.
+    let dst = unsafe { slice::from_raw_parts_mut(buf as *mut u8, copy) };
+    dst.copy_from_slice(&r.name[..copy]);
+    n
 }
 
 /// Stable small codes for user space — KernelError has no repr, so

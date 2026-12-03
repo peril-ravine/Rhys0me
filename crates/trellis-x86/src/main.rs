@@ -218,8 +218,9 @@ mod x86 {
         // its registry id IS the actor id for grants/reputation.
         // Registration failure (registry full after many restores)
         // just skips that slot rather than halting the boot.
+        let proc_names = ["proc0", "proc1"];
         let mut pids = [ResourceId::INVALID; 2];
-        for pid_slot in &mut pids {
+        for (i, pid_slot) in pids.iter_mut().enumerate() {
             if let Ok(id) = kernel.register(
                 ResourceType::Application,
                 CapabilitySet::EMPTY,
@@ -227,6 +228,7 @@ mod x86 {
                 PresenceState::Present,
                 ResourceId::INVALID,
             ) {
+                let _ = kernel.set_name(id, proc_names[i]);
                 *pid_slot = id;
             }
         }
@@ -279,7 +281,10 @@ mod x86 {
             PresenceState::Present,
             ResourceId::INVALID,
         ) {
-            Ok(id) => id,
+            Ok(id) => {
+                let _ = kernel.set_name(id, "client");
+                id
+            }
             Err(_) => halt(kernel, "fatal: client resource registration failed"),
         };
 
@@ -320,7 +325,10 @@ mod x86 {
             PresenceState::Present,
             ResourceId::INVALID,
         ) {
-            Ok(id) => id,
+            Ok(id) => {
+                let _ = kernel.set_name(id, "hostile0");
+                id
+            }
             Err(_) => halt(kernel, "fatal: hostile0 registration failed"),
         };
         let bad = [0xA5u8; resource_core::snapshot::SLOT_SIZE];

@@ -13,7 +13,7 @@ Source of truth for phases: [spec.md](../../spec.md) §Roadmap.
 |-------|------|--------|
 | 0 | QEMU + RP2040: bare-metal Rust skeleton, UART, resource registry | **Software complete** — M0–M6 done ([ADR 0001](decisions/0001-resource-model.md)); only outstanding item: flash Pico + verify banner/LED (needs hardware + picotool/probe-rs) — see [phase-0.md](phase-0.md) |
 | 1 | Real MCU hardware (Pico first): resource drivers, trust levels, persistence | **Software complete** — P1-0 through P1-6 done ([ADR 0002](decisions/0002-persistence-and-manifest.md)): snapshot persistence over virtio-blk, manifest-driven catalogs, PL031 real time, trust demotion on real UART events, actor reputation port; C20 Pro dropped as host (BLE resource instead); outstanding: RP2040 flash verification needs hardware — [phase-1.md](phase-1.md) |
-| 2 | Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes | Plan drafted — [phase-2.md](phase-2.md) (P2-0 spike → UEFI bring-up → paging/ring3/processes → PCI hotplug → Flex 5 → naming/discovery); not started |
+| 2 | Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes | **Software complete, hardware-verified** — P2-0 through P2-6 done ([phase-2.md](phase-2.md)): boots on the Flex 5 from USB (GOP console + logo), ring-3 processes over syscall ABI v1, PCI enumeration + pciehp hotplug, resource naming/discovery (snapshot v4); outstanding: AHCI/NVMe driver for real-hw persistence, keyboard/input are Phase 3 |
 | 3 | 2013 MBP: hostile-hardware driver work; GUI groundwork | Not started |
 | 4 | Android phone: mobile-class OS; requires device selection research | Not started |
 

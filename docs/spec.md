@@ -240,7 +240,11 @@ resource. One afternoon of work, mostly software.
 
 ## Open Questions
 
-- Resource naming and discovery scheme — Phase 2.
+- ~~Resource naming and discovery scheme~~ **Resolved** — flat catalog
+  names on `Resource` (≤16 B, manifest-supplied or synthesized like
+  `pci:BB:DD.F`), `find_by_name` lookup, `reg_name` syscall; names are
+  discovery metadata, never a security boundary — `ResourceId` remains
+  the only capability token. Hierarchical paths deferred to federation.
 - ~~How trust levels propagate through shared resources.~~ (mechanism
   deferred to Phase 2; direction confirmed — taint flows to dependents)
 - ~~Persistence format for the resource registry.~~ **Resolved** —

@@ -236,6 +236,46 @@ pub(crate) fn map_bars(root: &mut PciRoot<MmioCam<'static>>, df: DeviceFunction)
     }
 }
 
+/// Catalog name for a PCI function — "pci:BB:DD.F" (bus:device.func,
+/// hex). Stable across hotplug and snapshot restore since it derives
+/// from BDF, which `hw_id` dedupe already keys on. Max 11 chars,
+/// fits NAME_LEN=16.
+fn pci_name(df: DeviceFunction) -> [u8; resource_core::registry::NAME_LEN] {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut n = [0u8; resource_core::registry::NAME_LEN];
+    n[0..4].copy_from_slice(b"pci:");
+    n[4] = HEX[(df.bus >> 4) as usize];
+    n[5] = HEX[(df.bus & 0xF) as usize];
+    n[6] = b':';
+    n[7] = HEX[(df.device >> 4) as usize];
+    n[8] = HEX[(df.device & 0xF) as usize];
+    n[9] = b'.';
+    n[10] = HEX[(df.function & 0xF) as usize];
+    n
+}
+
+/// Register `df` as a named Device resource and return its id.
+fn register_device(
+    kernel: &mut Kernel,
+    df: DeviceFunction,
+    hid: u64,
+) -> Result<ResourceId, resource_core::KernelError> {
+    let id = kernel.register_hw(
+        ResourceType::Device,
+        CapabilitySet::EMPTY
+            .with(Capability::Read)
+            .with(Capability::Write),
+        TrustLevel::Nominal,
+        PresenceState::Present,
+        ResourceId::INVALID,
+        hid,
+    )?;
+    let name = pci_name(df);
+    // Names are ASCII by construction — from_utf8 cannot fail.
+    let _ = kernel.set_name(id, core::str::from_utf8(&name[..11]).unwrap_or(""));
+    Ok(id)
+}
+
 /// Enumerate the whole PCI tree once: register every function as a
 /// `Device` resource (deduped by hw_id), record pcie-root-ports for
 /// hotplug polling, and track their children. `claimed` is the hw_id
@@ -275,16 +315,7 @@ pub fn enumerate(kernel: &mut Kernel, claimed: Option<u64>) {
                 return;
             }
             map_bars(&mut root, df);
-            let _ = kernel.register_hw(
-                ResourceType::Device,
-                CapabilitySet::EMPTY
-                    .with(Capability::Read)
-                    .with(Capability::Write),
-                TrustLevel::Nominal,
-                PresenceState::Present,
-                ResourceId::INVALID,
-                hid,
-            );
+            let _ = register_device(kernel, df, hid);
         });
     }
 
@@ -356,16 +387,7 @@ fn scan_port_children(kernel: &mut Kernel, port_idx: usize, bus: u8) {
             }
             None => {
                 map_bars(&mut root, df);
-                if let Ok(id) = kernel.register_hw(
-                    ResourceType::Device,
-                    CapabilitySet::EMPTY
-                        .with(Capability::Read)
-                        .with(Capability::Write),
-                    TrustLevel::Nominal,
-                    PresenceState::Present,
-                    ResourceId::INVALID,
-                    hid,
-                ) {
+                if let Ok(id) = register_device(kernel, df, hid) {
                     track(port_idx, df, id);
                 }
             }

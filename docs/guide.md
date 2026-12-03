@@ -53,8 +53,13 @@ current → `Roadmap.md`/`Todo.md`.
   embedded `crates/user-demo` binary run in ring 3 under the
   cooperative scheduler — syscall ABI v1 over `int 0x80` (exit,
   write, reg_count, yield, reg_enum, register, authorize, misbehave,
-  snapshot_request, get_pid). Each process is an `Application`
-  resource; grants/reputation/audit attribute to its registry id.
+  snapshot_request, get_pid, reg_name). Each process is an
+  `Application` resource; grants/reputation/audit attribute to its
+  registry id. Resources carry flat catalog names (≤16 B — manifest
+  names like `uart0`, synthesized `pci:BB:DD.F`, `proc0`/`proc1`);
+  `reg_name` fetches them and `find_by_name` is the kernel-side
+  discovery primitive — names are metadata, `ResourceId` stays the
+  only capability token.
   PCI is enumerated over ECAM — every function becomes a `Device`
   resource deduped by `hw_id`, and pcie-root-ports are polled for
   hotplug: `device_del`/`device_add` on the QEMU monitor drive real

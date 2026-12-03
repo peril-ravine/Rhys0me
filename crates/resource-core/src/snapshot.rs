@@ -10,7 +10,7 @@
 //! All-or-nothing: a section failing CRC invalidates the whole image.
 //! No serde, no alloc — hand-rolled codec, host-testable.
 
-use crate::registry::{Registry, RestoreOutcome, MAX_GRANTS, MAX_RESOURCES};
+use crate::registry::{Registry, RestoreOutcome, MAX_GRANTS, MAX_RESOURCES, NAME_LEN};
 use crate::{
     CapabilitySet, KernelError, PresenceState, Resource, ResourceId, ResourceType, ShareGrant,
     TrustLevel,
@@ -20,9 +20,9 @@ use crate::{
 pub const BLOCK_SIZE: usize = 512;
 /// Slots in the circular ring — wear-leveling + torn-write recovery.
 pub const SLOT_COUNT: usize = 4;
-/// Blocks per slot — must fit the largest possible image (v2 grant
-/// records grew the image past 5 blocks).
-pub const SLOT_STRIDE_BLOCKS: usize = 7;
+/// Blocks per slot — must fit the largest possible image (v4 resource
+/// records carry a 16-byte name; worst case needs 9 blocks).
+pub const SLOT_STRIDE_BLOCKS: usize = 9;
 /// Bytes per slot on the device.
 pub const SLOT_SIZE: usize = SLOT_STRIDE_BLOCKS * BLOCK_SIZE;
 /// Largest possible image (all slots full).
@@ -30,11 +30,11 @@ pub const MAX_IMAGE_SIZE: usize = 32 + MAX_RESOURCES * REC_SIZE + 4 + MAX_GRANTS
 
 const MAGIC: u32 = u32::from_le_bytes(*b"TROS");
 // v2: grant records gained issued_at (u64); v3: resource records gained
-// hw_id (u64) — older images are rejected as UnsupportedVersion and the
-// ring falls back to a fresh boot.
-const VERSION: u16 = 3;
+// hw_id (u64); v4: resource records gained name[16] — older images are
+// rejected as UnsupportedVersion and the ring falls back to a fresh boot.
+const VERSION: u16 = 4;
 const HEADER_SIZE: usize = 32;
-const REC_SIZE: usize = 20;
+const REC_SIZE: usize = 36;
 const GRC_SIZE: usize = 28;
 
 /// Errors specific to snapshot encode/decode/device IO.
@@ -236,12 +236,16 @@ fn encode_resource(rec: &mut [u8], r: &Resource) {
     rec[10] = trust_to_u8(r.trust);
     rec[11] = presence_to_u8(r.presence);
     put_u64(rec, 12, r.hw_id);
+    rec[20..20 + NAME_LEN].copy_from_slice(&r.name);
 }
 
 fn decode_resource(rec: &[u8]) -> Option<Resource> {
+    let mut name = [0u8; NAME_LEN];
+    name.copy_from_slice(&rec[20..20 + NAME_LEN]);
     Some(Resource {
         id: ResourceId(get_u32(rec, 0)),
         owner: ResourceId(get_u32(rec, 4)),
+        name,
         rtype: rtype_from_u8(rec[8])?,
         capabilities: CapabilitySet(rec[9]),
         trust: trust_from_u8(rec[10])?,
@@ -357,6 +361,7 @@ pub fn decode_image(img: &[u8]) -> Result<SnapshotData, SnapshotError> {
         gen,
         resources: [Resource {
             id: ResourceId::INVALID,
+            name: [0; NAME_LEN],
             rtype: ResourceType::Other,
             capabilities: CapabilitySet::EMPTY,
             trust: TrustLevel::Untrusted,

@@ -321,3 +321,26 @@ lives, and anything a future reader needs to know.
   virtio-blk.
 - Deferred.md updated: drivers-as-services → P2-3 evaluation; PCIe
   hotplug → P2-4; naming/discovery → P2-6.
+
+## 2026-12-03 — P2-6 naming/discovery + Phase 2 review (Phase 2 complete)
+
+- Naming scheme (last spec open question): flat catalog names on
+  `Resource` — `NAME_LEN = 16`, `set_name`/`find_by_name` in
+  resource-core; `Kernel::set_name` wrapper. Sources: manifest
+  `entry.name` applied post-registration, synthesized `pci:BB:DD.F`
+  for every PCI function (stable across hotplug/restore via BDF),
+  kernel-assigned `proc0`/`proc1`. Names are discovery metadata —
+  `ResourceId` remains the only capability token; hierarchical paths
+  deferred to federation.
+- Discovery to ring 3: syscall 10 `reg_name(id, buf, len)` — copies
+  name bytes into a validated user buffer, returns length. ABI v1
+  now 0–10. user-demo fetches `uart0`'s name back through the gate.
+- Snapshot v4: resource records carry the 16-byte name (REC_SIZE
+  28→36, SLOT_STRIDE_BLOCKS 8→9); v3 images rejected → fresh boot.
+  Verified: restore boot re-reads names, `name(uart0) = uart0`.
+- Trust propagation: explicitly deferred to Phase 3 — it's policy
+  over the grant graph, not plumbing; P2-3 attribution + P1-5
+  reputation are the landing zone. Recorded in Deferred.md.
+- Phase 2 status: P2-0 through P2-6 all done; Flex 5 hardware-
+  verified (GOP console, logo, PCI census, kernel idle). Outstanding:
+  AHCI/NVMe driver for real-hw persistence, keyboard/input → Phase 3.

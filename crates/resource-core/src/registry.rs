@@ -17,12 +17,19 @@ pub const MAX_RESOURCES: usize = 64;
 /// Maximum simultaneously recorded share grants.
 pub const MAX_GRANTS: usize = 64;
 
+/// Fixed capacity for a resource's catalog name — manifest names
+/// ("uart0"), synthesized bus names ("pci:0a:1f.2"), process names.
+/// Zero-padded; `Resource::name_str` reads up to the first NUL.
+pub const NAME_LEN: usize = 16;
+
 /// A registered resource — plain data, no behavior (drivers supply ops
 /// behind the catalog abstraction).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Resource {
     /// Registry-issued handle (index + generation).
     pub id: ResourceId,
+    /// Catalog name — zero-padded ASCII, empty = unnamed.
+    pub name: [u8; NAME_LEN],
     /// What kind of resource this is.
     pub rtype: ResourceType,
     /// Operations this resource offers.
@@ -38,6 +45,20 @@ pub struct Resource {
     /// (manifest/software resources). Lets re-enumeration find the
     /// restored record instead of double-registering (P2-4).
     pub hw_id: u64,
+}
+
+impl Resource {
+    /// Catalog name as a string slice — bytes up to the first NUL.
+    /// Names are manifest/synthesized ASCII; non-UTF8 tails read as "".
+    pub fn name_str(&self) -> &str {
+        let end = self.name.iter().position(|&b| b == 0).unwrap_or(NAME_LEN);
+        core::str::from_utf8(&self.name[..end]).unwrap_or("")
+    }
+
+    /// Name length in bytes (excluding padding).
+    pub fn name_len(&self) -> usize {
+        self.name.iter().position(|&b| b == 0).unwrap_or(NAME_LEN)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +129,7 @@ impl Registry {
             generation,
             resource: Resource {
                 id,
+                name: [0; NAME_LEN],
                 rtype,
                 capabilities,
                 trust,
@@ -129,6 +151,29 @@ impl Registry {
             .iter()
             .flatten()
             .find(|e| e.resource.hw_id == hw_id)
+            .map(|e| e.resource.id)
+    }
+
+    /// Assign a catalog name — manifest names, synthesized bus names,
+    /// process names. Truncates at NAME_LEN; empty string clears.
+    /// Names are metadata for humans and discovery, never a security
+    /// boundary: `ResourceId` remains the only capability token.
+    pub fn set_name(&mut self, id: ResourceId, name: &str) -> Result<(), KernelError> {
+        let r = self.get_mut(id).ok_or(KernelError::UnknownResource)?;
+        r.name = [0; NAME_LEN];
+        let n = name.len().min(NAME_LEN);
+        r.name[..n].copy_from_slice(&name.as_bytes()[..n]);
+        Ok(())
+    }
+
+    /// First resource with this catalog name — the discovery
+    /// primitive for "find uart0" lookups. Names are not unique by
+    /// contract; first match wins (manifest order is deterministic).
+    pub fn find_by_name(&self, name: &str) -> Option<ResourceId> {
+        self.entries
+            .iter()
+            .flatten()
+            .find(|e| e.resource.name_str() == name)
             .map(|e| e.resource.id)
     }
 

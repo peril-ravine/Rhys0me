@@ -8,9 +8,11 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 - ~~**Registry persistence format**~~ — **done in P1-1**: versioned
   fixed-layout snapshot + generation/CRC slot ring over `BlockDevice`;
   see [decisions/0002-persistence-and-manifest.md](decisions/0002-persistence-and-manifest.md).
-- **Trust propagation algorithm** — spec open question; how taint flows
-  through the resource graph. Direction confirmed (taint flows to
-  dependents); mechanism Phase 2.
+- ~~**Trust propagation algorithm**~~ — **deferred to Phase 3 at
+  P2-6**: mechanism is policy over the grant graph (which dependents
+  inherit taint on misbehavior), not plumbing. P2-3 per-process
+  attribution + P1-5 reputation give it somewhere to land; federation
+  is where cross-node propagation actually matters.
 - ~~**Actor reputation scoring**~~ — **done in P1-5**:
   `resource-core/reputation.rs` fixed-point port; see
   `docs/planning/Explored-Map.md` (2026-12-03 entry). Remaining:
@@ -58,7 +60,9 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
 
 ## Open spec questions (not yet deferred to a phase)
 
-- Resource naming and discovery scheme — scheduled P2-6
+- ~~Resource naming and discovery scheme~~ — **done at P2-6**: flat
+  catalog names (≤16 B) on `Resource`, `find_by_name`, `reg_name`
+  syscall; hierarchical paths deferred to federation era.
 - How user-selectable metaphors map onto the common resource model
 - Restorative justice for irreversible operations (deletion) — the hard
   edge case of the RJ policy layer above; needs the case machinery first

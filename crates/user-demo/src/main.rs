@@ -5,7 +5,8 @@
 //!   0=exit(rdi=code) 1=write(rdi=buf,rsi=len) 2=reg_count
 //!   3=yield 4=reg_enum(rdi=index)→packed 5=register(rdi=rtype,rsi=caps)
 //!   6=authorize(rdi=id,rsi=caps)→0/err 7=misbehave(rdi=id)→0/err
-//!   8=snapshot_request 9=get_pid→ResourceId raw
+//!   8=snapshot_request 9=get_pid→ResourceId raw 10=reg_name(rdi=id,
+//!   rsi=buf,rdx=len)→name len
 //!
 //! reg_enum packs rax = id[31:0] | rtype[39:32] | trust[47:40] |
 //! presence[55:48]. caps_mask bits: 1=R 2=W 4=X 8=S. rtype: 4=Sensor.
@@ -26,6 +27,7 @@ const SYS_AUTHORIZE: u64 = 6;
 const SYS_MISBEHAVE: u64 = 7;
 const SYS_SNAPSHOT_REQ: u64 = 8;
 const SYS_GET_PID: u64 = 9;
+const SYS_REG_NAME: u64 = 10;
 
 const RT_SENSOR: u64 = 4;
 const CAP_READ: u64 = 1;
@@ -38,6 +40,7 @@ static MSG_MINE: &[u8] = b"[ring3] registered own sensor id = 0x";
 static MSG_AUTHZ: &[u8] = b"[ring3] authorize uart0 write -> ";
 static MSG_MIS: &[u8] = b"[ring3] misbehave(self sensor) -> ";
 static MSG_SNAP: &[u8] = b"[ring3] snapshot requested\n";
+static MSG_NAME: &[u8] = b"[ring3] name(uart0) = ";
 static MSG_DENY: &[u8] = b"denied(expected)\n";
 static MSG_OK: &[u8] = b"ok\n";
 static MSG_BAD: &[u8] = b"error\n";
@@ -85,6 +88,17 @@ pub unsafe extern "C" fn _start() -> ! {
     } else {
         syscall3(SYS_WRITE, MSG_BAD.as_ptr() as u64, MSG_BAD.len() as u64, 0);
     }
+
+    // Discovery: fetch uart0's catalog name back through the gate.
+    let mut namebuf = [0u8; 16];
+    let nlen = syscall3(SYS_REG_NAME, uart, namebuf.as_mut_ptr() as u64, 16);
+    syscall3(SYS_WRITE, MSG_NAME.as_ptr() as u64, MSG_NAME.len() as u64, 0);
+    if nlen != u64::MAX && nlen > 0 {
+        syscall3(SYS_WRITE, namebuf.as_ptr() as u64, nlen, 0);
+    } else {
+        syscall3(SYS_WRITE, MSG_BAD.as_ptr() as u64, MSG_BAD.len() as u64, 0);
+    }
+    syscall3(SYS_WRITE, NL.as_ptr() as u64, 1, 0);
 
     // Ask the kernel to persist the registry after we finish. Both
     // processes set the same flag — idempotent, one save per boot.
