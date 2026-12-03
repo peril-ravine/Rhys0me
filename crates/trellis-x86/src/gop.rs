@@ -167,10 +167,10 @@ pub fn init() {
     splash();
 }
 
-/// Draw the boot logo centered in the upper third of the logical
-/// screen, then park the text cursor below it. Runs while boot
-/// services are still up — the framebuffer pointer is identity-
-/// mapped at this stage, same as clear_screen.
+/// Draw the boot logo in the top-left corner, then park the text
+/// cursor on the first cell row below it. Runs while boot services
+/// are still up — the framebuffer pointer is identity-mapped at this
+/// stage, same as clear_screen.
 fn splash() {
     if FB.load(Ordering::Relaxed) == 0 {
         return;
@@ -179,8 +179,8 @@ fn splash() {
     if lw < LOGO_W || lh < LOGO_H {
         return; // tiny mode — skip rather than clip
     }
-    let x0 = (lw - LOGO_W) / 2;
-    let y0 = lh / 3;
+    let x0 = CELL_W; // one cell margin
+    let y0 = CELL_H;
     for j in 0..LOGO_H {
         for i in 0..LOGO_W {
             let k = (j * LOGO_W + i) * 2;
