@@ -41,3 +41,10 @@ Updates
 =======
 Updates are passed via the federation. if they are found to be untrustworthy they are not passed on, and an alert will be sent not to trust. mitigation starts immediately with the full support of the federation.
 
+Bridges
+=======
+There could be apps for other os's that connect them to the federation.
+
+Emulators
+=========
+Sometimes we might need to run an app from another OS.

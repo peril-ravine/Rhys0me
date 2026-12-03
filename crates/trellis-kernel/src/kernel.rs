@@ -7,16 +7,21 @@
 use crate::log::{error_str, Level, LineBuf, Logger};
 use crate::{Clock, Output};
 use core::fmt::Write;
+use resource_core::reputation::{ReputationTable, PENALTY_MISBEHAVIOR};
 use resource_core::snapshot::{self, BlockDevice, RestoreInfo, SnapshotError};
 use resource_core::{
     Capability, CapabilitySet, KernelError, PresenceState, Registry, ResourceId, ResourceType,
     TrustLevel,
 };
 
-/// The kernel state: the resource registry plus the log sink.
+/// The kernel state: the resource registry, actor reputations, and the
+/// log sink.
 pub struct Kernel<'a> {
     /// The registry — public so drivers/catalog code can enumerate.
     pub registry: Registry,
+    /// Actor reputation scores (ADR 0001: separate axis from resource
+    /// `TrustLevel`). Not yet persisted — rebuilt from events.
+    pub reputation: ReputationTable,
     logger: Logger<'a>,
 }
 
@@ -24,6 +29,7 @@ impl<'a> Kernel<'a> {
     pub fn new(out: &'a mut dyn Output) -> Self {
         Self {
             registry: Registry::new(),
+            reputation: ReputationTable::new(),
             logger: Logger::new(out),
         }
     }
@@ -83,9 +89,15 @@ impl<'a> Kernel<'a> {
         self.note(id, "set_presence", result)
     }
 
-    /// Record observed misbehavior — demotes trust one level.
+    /// Record observed misbehavior — demotes the resource's trust one
+    /// level AND feeds the actor-reputation axis (a failed interaction
+    /// plus a penalty). The two axes stay separate per ADR 0001.
     pub fn observe_misbehavior(&mut self, id: ResourceId) -> Result<(), KernelError> {
         let result = self.registry.observe_misbehavior(id);
+        if result.is_ok() {
+            self.reputation.record_failure(id);
+            self.reputation.add_penalty(id, PENALTY_MISBEHAVIOR);
+        }
         self.note(id, "observe_misbehavior", result)
     }
 
@@ -101,8 +113,18 @@ impl<'a> Kernel<'a> {
         let result = self
             .registry
             .grant(granter, grantee, resource, capabilities, issued_at);
-        if let Err(err) = result {
-            self.log_failure(resource, "grant", err);
+        match result {
+            // Grant decisions log the grantee's reputation tier —
+            // consulted, not yet enforced (P1-5).
+            Ok(gid) => self.log_fmt(
+                Level::Info,
+                format_args!(
+                    "grant {} grantee_rep={}",
+                    gid,
+                    self.reputation.tier(grantee).as_str()
+                ),
+            ),
+            Err(err) => self.log_failure(resource, "grant", err),
         }
         result
     }

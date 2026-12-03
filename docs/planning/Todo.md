@@ -78,7 +78,17 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       demoted. **Presence-via-hotplug deferred:** QEMU virt sysbus
       devices can't `device_del`; PCIe hotplug is the Phase 2 path —
       see Deferred.md)
-- [ ] P1-5: actor reputation port (`resource-core/reputation.rs`)
+- [x] P1-5: actor reputation port (`resource-core/reputation.rs`)
+      — **done 2026-12-03** (platform `ReputationCalculator` ported to
+      fixed-point centi-scores — no FPU needed for thumbv6m: formula
+      10+activity≤20+reliability≤15+contribution≤25−penalties clamped
+      0–100, decay floor 5.0, reputation-weighted conflict resolution,
+      6 named tiers; `ReputationTable` 32-slot keyed by `ResourceId`.
+      Kernel wiring: `observe_misbehavior` → record_failure + 1.00
+      penalty; `grant` logs `grantee_rep=<tier>` — consulted, not
+      enforced. Axes kept separate per ADR 0001. 18 new host tests
+      porting the PHP scoring cases; reputation not yet persisted —
+      rebuilt from events, snapshot integration deferred)
 - [ ] P1-6: Phase 1 review & docs sync
 
 ## Parallel / unblocked

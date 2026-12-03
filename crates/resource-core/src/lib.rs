@@ -12,6 +12,7 @@
 
 pub mod grant;
 pub mod registry;
+pub mod reputation;
 pub mod snapshot;
 
 pub use grant::{CapabilitySet, ShareGrant};

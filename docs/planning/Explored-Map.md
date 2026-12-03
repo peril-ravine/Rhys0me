@@ -262,3 +262,29 @@ lives, and anything a future reader needs to know.
 - Verified: fresh boot demotes uart1 through the full ladder and
   persists it; restore keeps untrusted floor; 32 host tests; all
   targets build; clippy/fmt clean.
+
+## 2026-12-03 — P1-5 actor reputation port
+
+- `resource-core/src/reputation.rs`: port of trellis-core's PHP
+  `ReputationCalculator` — **fixed-point centi-scores (u32 ×100)**, no
+  FPU (thumbv6m-safe, bit-exact across hosts). Formula: 10.00 base +
+  activity≤20 + reliability≤15 + contribution≤25 − penalties, clamped
+  0–100 (true max is 70 — contribution cap). `decay` (0.5/day ×
+  score/100, floor 5.00), `resolve_conflict` (reputation-weighted
+  average, u128 accumulation), `tier` (6 bands: restricted→elite),
+  `can_participate` (≥10.00).
+- `ReputationTable`: 32-slot fixed table keyed by `ResourceId`;
+  unknown actors score baseline 10.00 (platform new-user parity).
+- Kernel wiring (minimal per milestone): `Kernel.reputation` field;
+  `observe_misbehavior` → `record_failure` + `PENALTY_MISBEHAVIOR`
+  (1.00); successful `grant` logs `grant <id> grantee_rep=<tier>` —
+  consulted, thresholds NOT enforced. Axes stay separate (ADR 0001):
+  TrustLevel = resource character, reputation = actor conduct.
+- Tests: `resource-core/tests/reputation.rs` — 18 cases porting the
+  PHP unit tests verbatim (formula, decay floor, tiers, weighted
+  conflict) + table/capacity/registry-keying. `trellis-kernel/
+  tests/reputation.rs` — grant logs tier, misbehavior lowers score.
+- Not persisted: reputation is heuristic state rebuilt from events;
+  snapshot v3 integration deferred (noted for P1-6 review).
+- Verified live: `grant 1 grantee_rep=standard` on fresh QEMU boot;
+  52 host tests; all targets build; clippy/fmt clean.
