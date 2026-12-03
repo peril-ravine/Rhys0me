@@ -107,24 +107,40 @@ syscall buffers pointed into proc0's image and `ptr_ok` rightly
 rejected them). Fixed via `relocation-model=pic` + `[u8; N]` message
 arrays — both processes now emit full output.
 
-### Milestone P3-2 — GUI groundwork: framebuffer → shell
+### Milestone P3-2 — GUI groundwork: framebuffer → shell ✅ done
 
-- GOP modesetting: pick a sane mode (1024×768+), damage tracking,
-  a proper pixel-format abstraction (today's fb is whatever firmware
-  gave us).
-- Kernel-side primitives: rect fill, blit, glyph-at-position — the
-  `font8x8` renderer generalized. Stays minimal; this is plumbing,
-  not the desktop.
-- First composite: a ring-3 **shell** process that owns a scanout
-  surface, draws a background + text cursor, reads input events,
-  and shows a boot log / resource list. Proves the display-server
-  pattern before any window manager exists.
-- Trellis mark + boot splash graduates from "top-left corner text"
-  to a proper boot screen (still kernel-drawn — panic path needs it).
+- GOP modesetting: `modes()`/`set_mode` pick the first ≥1024×768
+  non-BltOnly mode; `info()` reports logical (rotation-adjusted)
+  dims + bpp + stride for `fb_info`.
+- Kernel-side primitives: `fb_fill`/`fb_glyph`/`fb_blit` over logical
+  coords — first mutating call mutes the kernel text console
+  (`write_str_force` keeps the panic path visible).
+- `fb0` is a real resource: `hw_id 0xFF…003` (can't collide with PCI
+  class space), `Read+Write` caps, grant to proc0 only — every
+  `fb_*` syscall re-checks `id == fb0` + the caller's grant.
+- Syscalls 13–16 use a 6-arg convention (rcx/r8/r9 via `syscall6`).
+- First composite: `user-shell` (new `crates/user-shell` + shared
+  `crates/user-rt`) owns scanout — bg fill, centered title, live
+  resource list, input line with echo + block cursor, mouse blit.
+  `user-demo` refactored onto user-rt; both ELFs staged by build.rs;
+  `run_all` takes per-slot images + a kernel `tick` closure so
+  hotplug/input-drain/snapshot-save keep running while the shell
+  yields forever.
+- **The bug that ate the session:** slot-1 user ELFs crashed
+  intermittently — wild jumps into slot 0's image, phantom stack
+  corruption, "failed" name comparisons. Root cause: `relocation-
+  model=pic` keeps code RIP-relative but leaves **GOT entries and
+  other pointer data at link-time addresses** (static ET_EXEC has no
+  `.rela.dyn`). `user::load` now rebases every qword pointing inside
+  the link image by the slot bias. Explained P3-1's "proc1 rodata
+  rejected" too — same class, different symptom.
+- Verified: full demo output at slot 1 (registry/authz/name/input/
+  snapshot), shell UI on screen (screendump palette-exact), evdev
+  streams through IRQ→ring→syscall→ring3, hotplug + snapshot gen=6.
 
-**Exit:** QEMU shows a shell with live input — type, see echo,
-resources listed by name. Runs on Flex 5 too (GOP + USB input if
-present; keyboard may need the PS/2 or USB path verified there).
+**Exit:** met — QEMU shows the shell composite with live input;
+demo regression clean. Flex-5 screen path unchanged (same GOP code);
+USB-input presence there remains a P3-4 hardware question.
 
 ### Milestone P3-3 — 2013 MBP investigation + port prep
 

@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
-# user-demo is a standalone package (own [workspace]) built only for
-# x86_64-unknown-none via trellis-x86's build.rs.
-exclude = ["crates/user-demo"]
+# user-demo/user-shell/user-rt are standalone packages (own
+# [workspace]) built only for x86_64-unknown-none via trellis-x86's
+# build.rs — kept out so host `cargo build` never links them.
+exclude = ["crates/user-demo", "crates/user-shell", "crates/user-rt"]
 
 [workspace.package]
 edition = "2021"

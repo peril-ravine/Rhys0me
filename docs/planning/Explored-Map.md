@@ -403,3 +403,32 @@ lives, and anything a future reader needs to know.
   evdev streams. Lesson recorded: any future pointer-bearing
   static (incl. `&str`, fmt::Arguments pieces) must be avoided or
   made runtime-constructed in ring-3 code.
+
+### P3-1 correction + P3-2: the real root cause — GOT link-time addresses
+
+- The P3-1 fix above treated symptoms, not the disease. P3-2 (slot 0
+  = shell elf, slot 1 = demo elf — *different* binaries) produced
+  intermittent ring-3 crashes: wild jumps into slot 0's image,
+  phantom `rcx=0`/`rdi=0` derefs, and "failed" name comparisons.
+- Root cause: `relocation-model=pic` keeps *code* RIP-relative but
+  still emits **link-time absolute addresses in `.got`/`.data.rel.ro`**
+  — indirect-call targets (`call *%rax` through GOT) and pointer
+  data. A static ET_EXEC has no `.rela.dyn`, so nothing fixes them
+  at load. Slot 0 loads at `IMAGE_BASE` → GOT values coincidentally
+  correct; slot 1's `call *%rax` landed in **slot 0's image** —
+  executing the *other* ELF's code mid-function. This also explains
+  P3-1's proc1 weirdness (same elf in both slots → GOT addrs hit
+  the identical slot-0 copy → accidentally correct) and why
+  `name == b"kbd0"` returned false (the slice-eq helper itself is a
+  GOT indirect call).
+- Fix: `user::load` rebases every qword in the loaded image whose
+  value points inside `[IMAGE_BASE, link_hi)` by `slot_base -
+  IMAGE_BASE`. Covers GOT, fn-ptr statics, and `&str`/fmt pieces
+  uniformly. Slot stacks are also zeroed at load (pmm hands out
+  dirty pages).
+- Verified: demo completes fully at slot 1 (registry/authz/name/
+  input/snapshot), shell composite renders palette-exact, evdev
+  streams intact, hotplug + snapshot gen=6, zero faults.
+- Lesson for ring-3 code: prefer `[u8; N]` + `.as_ptr()` (RIP-
+  relative, no pointer data) over `&[u8]`/`b"lit"` statics; the
+  loader rebase is the safety net, not a license to embed pointers.

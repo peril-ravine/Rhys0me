@@ -19,30 +19,16 @@
 
 use core::arch::asm;
 use core::panic::PanicInfo;
-
-const SYS_EXIT: u64 = 0;
-const SYS_WRITE: u64 = 1;
-const SYS_REG_COUNT: u64 = 2;
-const SYS_YIELD: u64 = 3;
-const SYS_REG_ENUM: u64 = 4;
-const SYS_REGISTER: u64 = 5;
-const SYS_AUTHORIZE: u64 = 6;
-const SYS_MISBEHAVE: u64 = 7;
-const SYS_SNAPSHOT_REQ: u64 = 8;
-const SYS_GET_PID: u64 = 9;
-const SYS_REG_NAME: u64 = 10;
-const SYS_INPUT_POLL: u64 = 11;
-const SYS_INPUT_READ: u64 = 12;
+use user_rt::*;
 
 const RT_SENSOR: u64 = 4;
 const CAP_READ: u64 = 1;
 const CAP_WRITE: u64 = 2;
 
 // Message buffers are [u8; N] arrays, NOT &[u8] statics: a slice
-// static stores an absolute link-time pointer, which only resolves
-// correctly in slot 0 (loaded at IMAGE_BASE). Slot 1's copy would
-// dereference slot 0's memory — ptr_ok rejects it, silently eating
-// every message. Array .as_ptr() is RIP-relative → correct per slot.
+// static stores a pointer that must survive slot relocation — the
+// loader rebases link-time pointers now, but pointer-free data is
+// simply safer. Array .as_ptr() is RIP-relative → correct per slot.
 static MSG_HELLO: [u8; 30] = *b"[ring3] hello from user space\n";
 static MSG_REGS: [u8; 29] = *b"[ring3] registry resources = ";
 static MSG_PID: [u8; 16] = *b"[ring3] pid = 0x";
@@ -201,21 +187,6 @@ pub unsafe extern "C" fn _start() -> ! {
     }
 }
 
-#[inline]
-unsafe fn syscall3(n: u64, a: u64, b: u64, c: u64) -> u64 {
-    let ret: u64;
-    // int 0x80: rax=num, rdi/rsi/rdx=args; kernel returns rax.
-    asm!(
-        "int 0x80",
-        inlateout("rax") n => ret,
-        in("rdi") a,
-        in("rsi") b,
-        in("rdx") c,
-        options(nostack)
-    );
-    ret
-}
-
 unsafe fn print_hex(v: u64) {
     let mut buf = [0u8; 16];
     for i in 0..16 {
@@ -267,9 +238,9 @@ unsafe fn find_input() -> (u64, u64) {
             continue;
         }
         let name = &nb[..nl as usize];
-        if name == b"kbd0" {
+        if name_is(name, b"kbd0") {
             kbd = id;
-        } else if name == b"mouse0" {
+        } else if name_is(name, b"mouse0") {
             mouse = id;
         }
     }

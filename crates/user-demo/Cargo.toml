@@ -9,3 +9,6 @@ description = "First Trellis ring-3 user program — syscall demo binary loaded 
 # trellis-x86's build.rs (non-PIE, fixed vaddrs). Kept out of the
 # workspace so host `cargo build` never tries to link it.
 [workspace]
+
+[dependencies]
+user-rt = { path = "../user-rt" }

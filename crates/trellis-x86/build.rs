@@ -17,11 +17,21 @@ fn main() {
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let pkg = PathBuf::from(&manifest_dir).join("../user-demo");
+    let pkg_shell = PathBuf::from(&manifest_dir).join("../user-shell");
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let target_dir = PathBuf::from(&manifest_dir).join("../../target/user-demo-build");
 
     println!("cargo:rerun-if-changed={}/src/main.rs", pkg.display());
     println!("cargo:rerun-if-changed={}/Cargo.toml", pkg.display());
+    println!(
+        "cargo:rerun-if-changed={}/src/main.rs",
+        pkg_shell.display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}/Cargo.toml",
+        pkg_shell.display()
+    );
+    println!("cargo:rerun-if-changed=../user-rt/src/lib.rs");
 
     // GOP rotation fix-up for panels whose firmware scans the
     // framebuffer sideways (Flex 5: letter tops point left → 90).
@@ -37,31 +47,40 @@ fn main() {
         _ => {}
     }
 
-    let status = Command::new("cargo")
-        .arg("build")
-        .arg("--manifest-path")
-        .arg(pkg.join("Cargo.toml"))
-        .arg("--target")
-        .arg("x86_64-unknown-none")
-        .current_dir(&pkg)
-        .env("CARGO_TARGET_DIR", &target_dir)
-        // Cargo exports the OUTER build's rustflags to build scripts as
-        // CARGO_ENCODED_RUSTFLAGS, which overrides RUSTFLAGS for this
-        // nested invocation — drop it so our linker flags apply.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env(
-            "RUSTFLAGS",
-            // pic (not static): every process slot loads the same ELF
-            // at a different base, so all data access must be
-            // RIP-relative — absolute 0x2000xxx references would
-            // resolve into slot 0's image for every other slot.
-            "-C relocation-model=pic -C link-args=-no-pie -C link-args=--image-base=0x2000000",
-        )
-        .status()
-        .expect("build.rs: failed to spawn cargo for user-demo");
-    assert!(status.success(), "build.rs: user-demo build failed");
+    // P3-2: two ring-3 images — slot 0 gets the shell (display
+    // server composite), slot 1 the syscall demo. Same target dir is
+    // fine: cargo keys builds by package, not directory.
+    for (pkg, elf_name) in [(&pkg, "user-demo"), (&pkg_shell, "user-shell")] {
+        let status = Command::new("cargo")
+            .arg("build")
+            .arg("--manifest-path")
+            .arg(pkg.join("Cargo.toml"))
+            .arg("--target")
+            .arg("x86_64-unknown-none")
+            .current_dir(pkg)
+            .env("CARGO_TARGET_DIR", &target_dir)
+            // Cargo exports the OUTER build's rustflags to build
+            // scripts as CARGO_ENCODED_RUSTFLAGS, which overrides
+            // RUSTFLAGS for this nested invocation — drop it so our
+            // linker flags apply.
+            .env_remove("CARGO_ENCODED_RUSTFLAGS")
+            .env(
+                "RUSTFLAGS",
+                // pic (not static): every process slot loads the same
+                // ELF at a different base, so all data access must
+                // be RIP-relative — absolute 0x2000xxx references
+                // would resolve into slot 0's image for every other
+                // slot.
+                "-C relocation-model=pic -C link-args=-no-pie -C link-args=--image-base=0x2000000",
+            )
+            .status()
+            .expect("build.rs: failed to spawn cargo for user binary");
+        assert!(status.success(), "build.rs: user binary build failed");
 
-    let elf = target_dir.join("x86_64-unknown-none/debug/user-demo");
-    std::fs::copy(&elf, PathBuf::from(&out_dir).join("user-demo.elf"))
-        .expect("build.rs: failed to stage user-demo.elf");
+        let elf = target_dir
+            .join("x86_64-unknown-none/debug")
+            .join(elf_name);
+        std::fs::copy(&elf, PathBuf::from(&out_dir).join(format!("{elf_name}.elf")))
+            .expect("build.rs: failed to stage user ELF");
+    }
 }

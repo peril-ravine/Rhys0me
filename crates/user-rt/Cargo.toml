@@ -1,0 +1,12 @@
+[package]
+name = "user-rt"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Shared ring-3 syscall runtime for Trellis user binaries (x86-64 int 0x80 gate, ABI v1)."
+
+# Standalone package like user-demo/user-shell: only ever built for
+# x86_64-unknown-none as a path dependency of those binaries.
+[workspace]
+
+[dependencies]

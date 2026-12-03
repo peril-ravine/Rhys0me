@@ -50,6 +50,10 @@ static CH_G: AtomicU64 = AtomicU64::new(0);
 static CH_B: AtomicU64 = AtomicU64::new(0);
 static COL: AtomicUsize = AtomicUsize::new(0);
 static ROW: AtomicUsize = AtomicUsize::new(0);
+/// Kernel text console on the GOP screen. Cleared permanently by the
+/// first user-space fb_* draw — the display server owns scanout from
+/// then on (ADR 0006). The panic path bypasses via write_str_force.
+static TEXT_ACTIVE: AtomicUsize = AtomicUsize::new(1);
 /// Display rotation fix-up for firmware that scans the framebuffer
 /// sideways. ROT selects the pre-rotation applied to logical coords:
 ///   0 = none, 1 = 90° CW, 2 = 180°, 3 = 90° CCW.
@@ -71,6 +75,21 @@ fn dbg(s: &str) {
     }
 }
 
+/// Decimal u64 → debugcon (no alloc in this crate).
+fn dbg_dec(mut v: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    dbg(core::str::from_utf8(&buf[i..]).unwrap_or("?"));
+}
+
 /// `gop: fb=0x…` — bring-up breadcrumb on debugcon.
 fn dbg_hex(v: u64) {
     let mut s = [0u8; 32];
@@ -87,8 +106,8 @@ fn dbg_hex(v: u64) {
     dbg(core::str::from_utf8(&s[..i + 2]).unwrap_or("gop:?\r\n"));
 }
 
-/// Grab the GOP protocol and remember the mode — MUST run before
-/// ExitBootServices. Safe to call when no GOP exists (no-op).
+/// Grab the GOP protocol, pick a sane mode, and remember it — MUST
+/// run before ExitBootServices. Safe to call when no GOP exists.
 pub fn init() {
     let Ok(handle) = uefi::boot::get_handle_for_protocol::<GraphicsOutput>() else {
         dbg("gop: no handle\r\n");
@@ -98,6 +117,42 @@ pub fn init() {
         dbg("gop: open failed\r\n");
         return;
     };
+
+    // P3-2 modesetting: keep the firmware's mode when it's already
+    // sane (>=1024x768, directly drivable); otherwise switch to the
+    // smallest qualifying mode. ModeInfo is Copy — collect the Mode
+    // (it carries its own index) then set_mode on the &mut handle.
+    let cur = gop.current_mode_info();
+    let (cw, ch) = cur.resolution();
+    let cur_ok = mode_ok(&cur);
+    if !(cw >= 1024 && ch >= 768 && cur_ok) {
+        let mut pick: Option<uefi::proto::console::gop::Mode> = None;
+        for m in gop.modes() {
+            let (w, h) = m.info().resolution();
+            if w >= 1024 && h >= 768 && mode_ok(m.info()) {
+                let better = match &pick {
+                    None => true,
+                    Some(p) => {
+                        let (pw, ph) = p.info().resolution();
+                        (w * h) < (pw * ph)
+                    }
+                };
+                if better {
+                    pick = Some(m);
+                }
+            }
+        }
+        if let Some(m) = pick {
+            if gop.set_mode(&m).is_ok() {
+                dbg("gop: modeset ok\r\n");
+            } else {
+                dbg("gop: set_mode failed — keeping current\r\n");
+            }
+        } else {
+            dbg("gop: no sane mode — keeping current\r\n");
+        }
+    }
+
     let info = gop.current_mode_info();
     let (w, h) = info.resolution();
     let format = match info.pixel_format() {
@@ -133,6 +188,23 @@ pub fn init() {
         return; // unexpected layout — stay on serial consoles
     }
     dbg("gop: fb online\r\n");
+    // Bring-up breadcrumb: which pixel path we're driving — a wrong
+    // guess shows up as R/B-swapped colors, so log it always.
+    dbg("gop: mode ");
+    dbg_dec(w as u64);
+    dbg("x");
+    dbg_dec(h as u64);
+    dbg(" bpp=");
+    dbg_dec(bpp as u64);
+    dbg(" stride=");
+    dbg_dec(stride as u64);
+    dbg(" fmt=");
+    dbg(match fmt() {
+        Fmt::Rgb => "rgb",
+        Fmt::Bgr => "bgr",
+        Fmt::Bitmask => "bitmask",
+    });
+    dbg("\r\n");
 
     dbg_hex(base);
 
@@ -167,10 +239,15 @@ pub fn init() {
     splash();
 }
 
-/// Draw the boot logo in the top-left corner, then park the text
-/// cursor on the first cell row below it. Runs while boot services
-/// are still up — the framebuffer pointer is identity-mapped at this
-/// stage, same as clear_screen.
+/// Is this mode's pixel format directly drivable (not BltOnly)?
+fn mode_ok(info: &uefi::proto::console::gop::ModeInfo) -> bool {
+    !matches!(info.pixel_format(), PixelFormat::BltOnly)
+}
+
+/// Draw the boot logo centered horizontally near the top, then park
+/// the text cursor on the first cell row below it. Runs while boot
+/// services are still up — the framebuffer pointer is identity-mapped
+/// at this stage, same as clear_screen.
 fn splash() {
     if FB.load(Ordering::Relaxed) == 0 {
         return;
@@ -179,7 +256,7 @@ fn splash() {
     if lw < LOGO_W || lh < LOGO_H {
         return; // tiny mode — skip rather than clip
     }
-    let x0 = CELL_W; // one cell margin
+    let x0 = (lw - LOGO_W) / 2; // centered
     let y0 = CELL_H;
     for j in 0..LOGO_H {
         for i in 0..LOGO_W {
@@ -292,11 +369,14 @@ fn put_px(lx: usize, ly: usize, rgb: u32) {
     let b = rgb & 0xFF;
     match fmt() {
         Fmt::Rgb | Fmt::Bgr => {
-            // UEFI 32-bit pixels: Rgb = 0x00RRGGBB, Bgr = 0x00BBGGRR,
-            // stored little-endian — a u32 write lands correctly.
+            // UEFI 32-bit pixels are defined by BYTE order, not value:
+            // Rgb = byte0 R, byte1 G, byte2 B (LE u32 = 0xXXBBGGRR);
+            // Bgr = byte0 B, byte1 G, byte2 R (LE u32 = 0xXXRRGGBB).
+            // (This was inverted until P3-2 — every target showed
+            // R/B-swapped colors; caught by the shell's colored UI.)
             let px = match fmt() {
-                Fmt::Rgb => (r << 16) | (g << 8) | b,
-                _ => (b << 16) | (g << 8) | r,
+                Fmt::Rgb => (r) | (g << 8) | (b << 16),
+                _ => (b) | (g << 8) | (r << 16),
             };
             if bpp == 4 {
                 // SAFETY: 4 bytes fit — bpp derived from fb geometry.
@@ -426,9 +506,111 @@ fn newline() {
     }
 }
 
+/// `Output` impl — fans into the kernel logger alongside debugcon
+/// and COM1.
+pub struct Gop;
+
+impl Output for Gop {
+    fn write_str(&mut self, s: &str) {
+        write_str(s);
+    }
+}
+
+// ---- P3-2: user-space scanout primitives (fb0 resource ops) -------
+//
+// Everything below works in LOGICAL coordinates (rotation-adjusted)
+// and is callable from syscall context. The first mutating op mutes
+// the kernel text console — the display server owns scanout from
+// then on; the panic path uses write_str_force and still shows.
+
+/// (width, height, bytes-per-pixel, stride-pixels) of the logical
+/// display — for the fb_info syscall. None when GOP is absent.
+pub fn info() -> Option<(u32, u32, u32, u32)> {
+    if FB.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
+    let (w, h) = dims();
+    Some((
+        w as u32,
+        h as u32,
+        BPP.load(Ordering::Relaxed) as u32,
+        STRIDE.load(Ordering::Relaxed) as u32,
+    ))
+}
+
+/// Retire the kernel text console — called by the first successful
+/// user fb_* mutation. Idempotent.
+pub fn mute_text_console() {
+    TEXT_ACTIVE.store(0, Ordering::Relaxed);
+}
+
+/// Fill a logical-coord rect with an 0xRRGGBB color. Returns false
+/// when GOP is absent (caller maps to u64::MAX).
+pub fn fb_fill(x: usize, y: usize, w: usize, h: usize, rgb: u32) -> bool {
+    if FB.load(Ordering::Relaxed) == 0 {
+        return false;
+    }
+    fill_rect(x, y, w, h, rgb);
+    mute_text_console();
+    true
+}
+
+/// Draw one 8x8 font glyph's set bits at logical pixel (x, y), each
+/// font pixel scaled `scale`× — fg only, no background (the caller
+/// fills the cell). Returns false when GOP is absent.
+pub fn fb_glyph(x: usize, y: usize, scale: usize, ch: u8, fg: u32) -> bool {
+    if FB.load(Ordering::Relaxed) == 0 || scale == 0 {
+        return false;
+    }
+    let glyph = &FONT[ch as usize & 0x7F];
+    for (ry, &bits) in glyph.iter().enumerate() {
+        for cx in 0..8 {
+            if bits & (1 << cx) != 0 {
+                fill_rect(x + cx * scale, y + ry * scale, scale, scale, fg);
+            }
+        }
+    }
+    mute_text_console();
+    true
+}
+
+/// Blit a tightly-packed RGB565 bitmap (w*h*2 bytes, row-major) to
+/// logical (x, y). Returns false on bad geometry/GOP.
+pub fn fb_blit(src: &[u8], x: usize, y: usize, w: usize, h: usize) -> bool {
+    if FB.load(Ordering::Relaxed) == 0 || src.len() < w * h * 2 || w == 0 || h == 0 {
+        return false;
+    }
+    for j in 0..h {
+        for i in 0..w {
+            let k = (j * w + i) * 2;
+            let v = u16::from_le_bytes([src[k], src[k + 1]]) as u32;
+            let r = ((v >> 11) & 0x1F) * 255 / 31;
+            let g = ((v >> 5) & 0x3F) * 255 / 63;
+            let b = (v & 0x1F) * 255 / 31;
+            put_px(x + i, y + j, ((r as u32) << 16) | ((g as u32) << 8) | b as u32);
+        }
+    }
+    mute_text_console();
+    true
+}
+
+/// Panic-path write that ignores the mute flag — a kernel fault must
+/// reach the screen even after the display server owns scanout.
+pub fn write_str_force(s: &str) {
+    write_str_inner(s);
+}
+
 /// Render a string onto the screen — the `Output` sink for the
-/// kernel logger. No-ops when GOP was unavailable at boot.
+/// kernel logger. No-ops when GOP was unavailable at boot or the
+/// display server has taken scanout (write_str_force bypasses).
 pub fn write_str(s: &str) {
+    if TEXT_ACTIVE.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    write_str_inner(s);
+}
+
+fn write_str_inner(s: &str) {
     if FB.load(Ordering::Relaxed) == 0 {
         return;
     }
@@ -450,15 +632,5 @@ pub fn write_str(s: &str) {
             }
             _ => {} // control/other bytes: skip
         }
-    }
-}
-
-/// `Output` impl — fans into the kernel logger alongside debugcon
-/// and COM1.
-pub struct Gop;
-
-impl Output for Gop {
-    fn write_str(&mut self, s: &str) {
-        write_str(s);
     }
 }

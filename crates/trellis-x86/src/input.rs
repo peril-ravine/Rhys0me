@@ -392,6 +392,12 @@ pub fn register_resources(kernel: &mut Kernel, pids: &[ResourceId]) {
         }
         for &pid in pids {
             if pid.is_valid() {
+                // Grant dedupe: on snapshot-restore boots the grant
+                // already survived — re-granting would leak a slot
+                // per boot (MAX_GRANTS=64).
+                if kernel.authorize(pid, res, Capability::Read).is_ok() {
+                    continue;
+                }
                 let _ = kernel.grant(
                     ResourceId::INVALID,
                     pid,

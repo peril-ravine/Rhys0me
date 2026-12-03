@@ -178,13 +178,24 @@ pub fn current_pid() -> u64 {
 /// Process ids, filled by `run_all` — index-aligned with PROCS.
 static mut PIDS: [resource_core::ResourceId; 2] = [resource_core::ResourceId::INVALID; 2];
 
-/// Load the embedded ELF into every free slot and register each as an
+/// Per-slot user images (P3-2): slot 0 = shell (display-server
+/// composite), slot 1 = syscall demo. Staged by build.rs.
+const SLOT_ELFS: [&[u8]; 2] = [
+    include_bytes!(concat!(env!("OUT_DIR"), "/user-shell.elf")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/user-demo.elf")),
+];
+
+/// Load each slot's ELF and register each process as an
 /// `Application` resource (its registry id IS the process actor id —
 /// grants/reputation attribute to it). Then round-robin the ready
 /// set until all are dead. `pids` comes from `kernel.register` so the
 /// kernel's logging path sees the registrations.
-pub fn run_all(pids: [resource_core::ResourceId; 2]) {
-    let elf = include_bytes!(concat!(env!("OUT_DIR"), "/user-demo.elf"));
+///
+/// `tick` runs once per scheduler pass — a long-lived process (the
+/// shell yields forever) would otherwise starve kernel services
+/// like PCIe hotplug polling and input draining, which used to live
+/// only in the post-`run_all` idle loop.
+pub fn run_all(pids: [resource_core::ResourceId; 2], tick: &mut dyn FnMut()) {
     // SAFETY: pids written once here, read by gate path while kernel
     // is suspended inside enter_user.
     unsafe { PIDS = pids };
@@ -196,7 +207,7 @@ pub fn run_all(pids: [resource_core::ResourceId; 2]) {
         if unsafe { PIDS[i] }.0 == 0 {
             continue;
         }
-        match load(elf, base, i) {
+        match load(SLOT_ELFS[i], base, i) {
             Ok(()) => loaded += 1,
             Err(msg) => console::write_str(msg),
         }
@@ -205,6 +216,7 @@ pub fn run_all(pids: [resource_core::ResourceId; 2]) {
     if loaded == 0 {
         return;
     }
+    tick();
 
     // Cooperative round-robin: enter the next Ready process; control
     // returns here via kernel_resume on yield/exit/fault. Repeat until
@@ -236,6 +248,9 @@ pub fn run_all(pids: [resource_core::ResourceId; 2]) {
                     )
                 }
             }
+            // Control is back in kernel context — service IRQ-drained
+            // queues and hotplug before the next process runs.
+            tick();
         }
         if !ran {
             break;
@@ -451,6 +466,7 @@ fn load(elf: &[u8], slot_base: u64, slot: usize) -> Result<(), &'static str> {
 
     let mut lo = u64::MAX;
     let mut hi = 0u64;
+    let mut link_hi = 0u64;
     for i in 0..phnum {
         let ph = phoff + i * phentsize;
         if ph + 56 > elf.len() {
@@ -474,6 +490,7 @@ fn load(elf: &[u8], slot_base: u64, slot: usize) -> Result<(), &'static str> {
         }
         lo = lo.min(seg_lo);
         hi = hi.max(seg_hi);
+        link_hi = link_hi.max(vaddr + memsz as u64);
 
         // SAFETY: dst is inside this slot's reserved, conventional,
         // mapped range; the kernel (supervisor) may write before U/S
@@ -489,6 +506,29 @@ fn load(elf: &[u8], slot_base: u64, slot: usize) -> Result<(), &'static str> {
         return Err("user: no PT_LOAD segments\n");
     }
 
+    // Rebase absolute pointers for non-zero slots. `relocation-
+    // model=pic` keeps code RIP-relative but still emits link-time
+    // addresses in .got/.data.rel.ro (indirect-call targets, string
+    // literal pointers) — the ELF has no .rela.dyn for a loader to
+    // fix, so any qword pointing inside the link image gets the slot
+    // bias added here. Slot 0 loads at IMAGE_BASE → bias 0 → skip.
+    // Without this, slot 1's indirect calls jump into slot 0's image.
+    let bias = slot_base.wrapping_sub(IMAGE_BASE);
+    if bias != 0 {
+        let mut a = lo;
+        while a + 8 <= hi {
+            // SAFETY: [lo,hi) is this slot's reserved, mapped range;
+            // kernel may write before U/S flips.
+            unsafe {
+                let v = (a as *const u64).read_unaligned();
+                if v >= IMAGE_BASE && v < link_hi {
+                    (a as *mut u64).write_unaligned(v.wrapping_add(bias));
+                }
+            }
+            a += 8;
+        }
+    }
+
     // Hand the image span to ring 3 — U/S at every level of the chain.
     let mut p = lo;
     while p < hi {
@@ -497,7 +537,11 @@ fn load(elf: &[u8], slot_base: u64, slot: usize) -> Result<(), &'static str> {
     }
 
     // User stack: 16 contiguous pages anywhere in conventional RAM.
+    // Zero them — pmm hands out dirty pages and an uninitialized
+    // stack leaks stale kernel data into ring 3 (and back).
     let stack = pmm::alloc_contiguous(16).ok_or("user: out of memory for stack\n")?;
+    // SAFETY: fresh pmm pages we own; identity-mapped, writable.
+    unsafe { core::ptr::write_bytes(stack as *mut u8, 0, 16 * 4096) };
     for k in 0..16u64 {
         paging::set_user(stack + k * 4096);
     }

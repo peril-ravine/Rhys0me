@@ -79,10 +79,10 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   shell work — the display server will want to block on input, not
   burn a core. Event rings drop-oldest on overflow by design.
 - **Absolute pointing verification** — virtio-tablet registers as
-  `mouse0` and is classified correctly (EV_ABS before EV_KEY), but
-  QEMU's HMP `mouse_move` is relative and produces no tablet events;
-  absolute-axis delivery is unverified until P3-2's shell or a
-  `sendkey`-style tablet injection exists.
+  `mouse0` and is classified correctly (EV_ABS before EV_KEY), and
+  P3-2's shell blits its cursor — but QEMU's HMP `mouse_move` is
+  relative and produces no tablet events; absolute-axis *delivery*
+  is still unverified until a tablet injection path exists.
 - **MSI/MSI-X for input** — P3-1 routes legacy INTx through IOAPIC;
   virtio-input MSI-X would drop the shared-IRQ-line coupling and the
   spurious-IRQ masking dance. Not needed until interrupt load or

@@ -53,7 +53,8 @@ current → `Roadmap.md`/`Todo.md`.
   embedded `crates/user-demo` binary run in ring 3 under the
   cooperative scheduler — syscall ABI v1 over `int 0x80` (exit,
   write, reg_count, yield, reg_enum, register, authorize, misbehave,
-  snapshot_request, get_pid, reg_name, input_poll, input_read). Each
+  snapshot_request, get_pid, reg_name, input_poll, input_read,
+  fb_info, fb_fill, fb_glyph, fb_blit). Each
   process is an
   `Application` resource; grants/reputation/audit attribute to its
   registry id. Resources carry flat catalog names (≤16 B — manifest
@@ -73,6 +74,20 @@ current → `Roadmap.md`/`Todo.md`.
   `reg_enum`; run-x86.sh injects `sendkey a`/`sendkey ret` via the
   QEMU monitor and ring 3 prints the full press→SYN→release→SYN
   streams.
+  P3-2 adds the display path: GOP modesetting (first ≥1024×768
+  non-BltOnly mode), kernel `fb_fill`/`fb_glyph`/`fb_blit` primitives
+  over logical coords, and `fb0` as a capability-checked resource
+  (grant to proc0 only). Slot 0 runs `crates/user-shell` — the first
+  ring-3 display-server composite (background, title, resource
+  list, input echo+cursor, mouse blit) built on the shared
+  `crates/user-rt` syscall crate; slot 1 runs `user-demo`. Calls
+  13–16 take six args (rcx/r8/r9) via `syscall6`; the first mutating
+  fb call mutes the kernel text console (`write_str_force` keeps
+  panics visible). User stacks are zeroed at load, and `user::load`
+  rebases link-time pointers (GOT/data) per slot — pic codegen
+  leaves them absolute and there is no `.rela.dyn` to fix them.
+  `TRELLIS_SHOT=<path>` makes run-x86.sh `screendump` the framebuffer
+  to a PPM for verification.
   PCI is enumerated over ECAM — every function becomes a `Device`
   resource deduped by `hw_id`, and pcie-root-ports are polled for
   hotplug: `device_del`/`device_add` on the QEMU monitor drive real

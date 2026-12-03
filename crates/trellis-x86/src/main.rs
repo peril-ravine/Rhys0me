@@ -268,25 +268,78 @@ mod x86 {
         // its registry id IS the actor id for grants/reputation.
         // Registration failure (registry full after many restores)
         // just skips that slot rather than halting the boot.
+        // Synthetic hw_ids give slot-stable identity: on restore
+        // boots find_by_hw_id reuses the snapshotted record instead
+        // of leaking a slot per boot (MAX_RESOURCES=64).
         let proc_names = ["proc0", "proc1"];
+        let proc_hw = [0xFF00_0000_0000_0001u64, 0xFF00_0000_0000_0002];
         let mut pids = [ResourceId::INVALID; 2];
         for (i, pid_slot) in pids.iter_mut().enumerate() {
-            if let Ok(id) = kernel.register(
-                ResourceType::Application,
-                CapabilitySet::EMPTY,
-                TrustLevel::Nominal,
-                PresenceState::Present,
-                ResourceId::INVALID,
-            ) {
-                let _ = kernel.set_name(id, proc_names[i]);
-                *pid_slot = id;
-            }
+            let id = match kernel.registry.find_by_hw_id(proc_hw[i]) {
+                Some(id) => id,
+                None => match kernel.register_hw(
+                    ResourceType::Application,
+                    CapabilitySet::EMPTY,
+                    TrustLevel::Nominal,
+                    PresenceState::Present,
+                    ResourceId::INVALID,
+                    proc_hw[i],
+                ) {
+                    Ok(id) => id,
+                    Err(_) => continue,
+                },
+            };
+            let _ = kernel.set_name(id, proc_names[i]);
+            *pid_slot = id;
         }
 
         // P3-1: input devices become named resources (kbd0/mouse0)
         // with a Read grant per process — events are capability-
         // checked through the normal grant path.
         input::register_resources(&mut kernel, &pids);
+
+        // P3-2: fb0 scanout resource — the display server owns it.
+        // Registered with Read+Write capabilities but only proc0
+        // (the shell, slot 0) receives a grant; fb_* syscalls reject
+        // every other resource id outright.
+        if gop::info().is_some() {
+            let fb_caps = CapabilitySet::EMPTY
+                .with(Capability::Read)
+                .with(Capability::Write);
+            // Synthetic hw_id (top byte 0xFF can't be a PCI class)
+            // → find_by_hw_id dedupes across snapshot restores.
+            const FB0_HW_ID: u64 = 0xFF00_0000_0000_0003;
+            let fb = match kernel.registry.find_by_hw_id(FB0_HW_ID) {
+                Some(id) => id,
+                None => match kernel.register_hw(
+                    ResourceType::Device,
+                    fb_caps,
+                    TrustLevel::Nominal,
+                    PresenceState::Present,
+                    ResourceId::INVALID,
+                    FB0_HW_ID,
+                ) {
+                    Ok(id) => id,
+                    Err(_) => {
+                        kernel.log(Level::Warn, "fb0 registration failed");
+                        ResourceId::INVALID
+                    }
+                },
+            };
+            if fb.is_valid() {
+                let _ = kernel.set_name(fb, "fb0");
+                syscall::set_fb_res(fb);
+                let has_fb = pids[0].is_valid()
+                    && kernel.authorize(pids[0], fb, Capability::Read).is_ok()
+                    && kernel.authorize(pids[0], fb, Capability::Write).is_ok();
+                if pids[0].is_valid() && !has_fb {
+                    let _ = kernel.grant(ResourceId::INVALID, pids[0], fb, fb_caps);
+                    kernel.log(Level::Info, "fb0 granted to proc0 (shell)");
+                }
+            }
+        } else {
+            kernel.log(Level::Warn, "no GOP — fb0 offline, shell has no scanout");
+        }
 
         // Hand the kernel to the syscall layer, then run the process
         // set under the cooperative scheduler. Control returns here
@@ -299,7 +352,22 @@ mod x86 {
         // SAFETY: sti has no memory effects; all handlers installed.
         unsafe { asm!("sti", options(nomem, nostack)) };
         if user_ok {
-            user::run_all(pids);
+            // Kernel services tick on every scheduler pass — the
+            // shell yields forever, so pci::poll/input::drain_all/
+            // snapshot-save must run inside run_all, not just in the
+            // post-run idle loop (which a live shell never reaches).
+            let mut tick = || {
+                pci::poll(&mut kernel);
+                input::drain_all();
+                if syscall::take_snapshot_request() {
+                    if let Some(b) = blk.as_mut() {
+                        let _ = kernel.save_snapshot(b);
+                    } else {
+                        kernel.log(Level::Warn, "snapshot requested but no blk0");
+                    }
+                }
+            };
+            user::run_all(pids, &mut tick);
         } else {
             kernel.log(
                 Level::Warn,

@@ -106,6 +106,16 @@ echo "--- input: mouse_move ---"
 hmp "mouse_move 100 50"
 sleep 1
 hmp "mouse_move -40 -20"
+sleep 1
+
+# P3-2: capture the GOP scanout after the shell has drawn + input
+# has echoed — pixel-level proof the display server composite works.
+# TRELLIS_SHOT=path.ppm enables it (default off for headless CI).
+if [ -n "${TRELLIS_SHOT:-}" ]; then
+    echo "--- screendump: $TRELLIS_SHOT ---"
+    hmp "screendump $TRELLIS_SHOT"
+    sleep 1
+fi
 
 # Let the user processes finish their input wait and settle into the
 # kernel idle loop where pciehp::poll + input::drain_all live.

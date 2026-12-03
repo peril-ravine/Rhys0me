@@ -19,6 +19,14 @@
 //!  12 = input_read(id=rdi, buf=rsi, len=rdx) → PackedEvents copied,
 //!       → count written. Event = {u64 tsc, u16 type, u16 code,
 //!       u32 value} = 16 bytes, evdev-shaped.
+//!  13 = fb_info(id=rdi, buf=rsi) → {w,h,bpp,stride} u32s (16 B)
+//!  14 = fb_fill(id=rdi, x=rsi, y=rdx, w=rcx, h=r8, rgb=r9)
+//!  15 = fb_glyph(id=rdi, x=rsi, y=rdx, scale=rcx, ch=r8, fg=r9)
+//!  16 = fb_blit(id=rdi, src=rsi, x=rdx, y=rcx, w=r8, h=r9)
+//!       src = tightly-packed RGB565, w*h*2 bytes.
+//! Calls 13–16 take a sixth arg in r9 and target the fb0 resource —
+//! 14/15/16 need a Write grant (display-server capability, ADR 0006);
+//! the first successful mutation mutes the kernel text console.
 //!
 //! The kernel registry stays kernel-resident (ADR 0005): ring 3 can
 //! only reach it through these mediated calls. `ResourceId`s ARE now
@@ -47,6 +55,16 @@ static mut KERNEL_PTR: *mut Kernel<'static> = core::ptr::null_mut();
 
 /// Set by SYS_SNAPSHOT_REQ; `kernel_main` drains it after `run_all`.
 static mut SNAPSHOT_REQUESTED: bool = false;
+
+/// Registry id of the fb0 scanout resource — INVALID until
+/// `kernel_main` registers it. fb_* syscalls reject any other id.
+static mut FB_RES: u32 = u32::MAX;
+
+/// Install the fb0 resource id (kernel_main, post-registration).
+pub fn set_fb_res(id: ResourceId) {
+    // SAFETY: written once before user processes run.
+    unsafe { FB_RES = id.0 };
+}
 
 /// Install the kernel pointer for syscall mediation.
 pub fn set_kernel(kernel: &mut Kernel) {
@@ -144,6 +162,22 @@ pub fn dispatch(f: &mut GateFrame) -> u64 {
         }
         12 => {
             f.rax = sys_input_read(f.rdi, f.rsi, f.rdx);
+            0
+        }
+        13 => {
+            f.rax = sys_fb_info(f.rdi, f.rsi);
+            0
+        }
+        14 => {
+            f.rax = sys_fb_fill(f.rdi, f.rsi, f.rdx, f.rcx, f.r8, f.r9);
+            0
+        }
+        15 => {
+            f.rax = sys_fb_glyph(f.rdi, f.rsi, f.rdx, f.rcx, f.r8, f.r9);
+            0
+        }
+        16 => {
+            f.rax = sys_fb_blit(f.rdi, f.rsi, f.rdx, f.rcx, f.r8, f.r9);
             0
         }
         _ => {
@@ -335,6 +369,95 @@ fn sys_input_read(id_raw: u64, buf: u64, len: u64) -> u64 {
         return u64::MAX;
     }
     crate::input::read(id, buf, len)
+}
+
+// ---- P3-2: framebuffer syscalls (fb0 resource) --------------------
+
+/// Shared preamble for fb_* calls: id must BE fb0 and the caller
+/// must hold `cap` on it. Returns the authorized ResourceId or None.
+fn fb_authorize(id_raw: u64, cap: Capability) -> Option<ResourceId> {
+    let fb = unsafe { FB_RES };
+    if fb == u32::MAX || id_raw as u32 != fb {
+        return None;
+    }
+    let Some(k) = kernel() else { return None };
+    let id = ResourceId(id_raw as u32);
+    k.authorize(pid(), id, cap).ok()?;
+    Some(id)
+}
+
+/// fb_info(id, buf) → {w,h,bpp,stride} as u32s. Read grant suffices.
+fn sys_fb_info(id_raw: u64, buf: u64) -> u64 {
+    if fb_authorize(id_raw, Capability::Read).is_none() {
+        return u64::MAX;
+    }
+    let Some((w, h, bpp, stride)) = crate::gop::info() else {
+        return u64::MAX;
+    };
+    if !user::ptr_ok(buf, 16) {
+        return u64::MAX;
+    }
+    // SAFETY: ptr_ok verified [buf, buf+16) in U/S pages; u32 writes
+    // are aligned (user buffers come from aligned statics/stack).
+    unsafe {
+        let p = buf as *mut u32;
+        p.write_unaligned(w);
+        p.add(1).write_unaligned(h);
+        p.add(2).write_unaligned(bpp);
+        p.add(3).write_unaligned(stride);
+    }
+    0
+}
+
+/// fb_fill(id, x, y, w, h, rgb) — Write grant; first call mutes the
+/// kernel text console (display server owns scanout).
+fn sys_fb_fill(id_raw: u64, x: u64, y: u64, w: u64, h: u64, rgb: u64) -> u64 {
+    if fb_authorize(id_raw, Capability::Write).is_none() {
+        return u64::MAX;
+    }
+    if crate::gop::fb_fill(
+        x as usize,
+        y as usize,
+        w as usize,
+        h as usize,
+        rgb as u32,
+    ) {
+        0
+    } else {
+        u64::MAX
+    }
+}
+
+/// fb_glyph(id, x, y, scale, ch, fg) — Write grant.
+fn sys_fb_glyph(id_raw: u64, x: u64, y: u64, scale: u64, ch: u64, fg: u64) -> u64 {
+    if fb_authorize(id_raw, Capability::Write).is_none() {
+        return u64::MAX;
+    }
+    if crate::gop::fb_glyph(x as usize, y as usize, scale as usize, ch as u8, fg as u32) {
+        0
+    } else {
+        u64::MAX
+    }
+}
+
+/// fb_blit(id, src, x, y, w, h) — Write grant; src is w*h*2 bytes of
+/// tightly-packed RGB565.
+fn sys_fb_blit(id_raw: u64, src: u64, x: u64, y: u64, w: u64, h: u64) -> u64 {
+    if fb_authorize(id_raw, Capability::Write).is_none() {
+        return u64::MAX;
+    }
+    let (w, h) = (w as usize, h as usize);
+    let len = w.saturating_mul(h).saturating_mul(2) as u64;
+    if len == 0 || len > (1 << 22) || !user::ptr_ok(src, len) {
+        return u64::MAX;
+    }
+    // SAFETY: ptr_ok verified [src, src+len) in U/S pages.
+    let bytes = unsafe { slice::from_raw_parts(src as *const u8, len as usize) };
+    if crate::gop::fb_blit(bytes, x as usize, y as usize, w, h) {
+        0
+    } else {
+        u64::MAX
+    }
 }
 
 /// Stable small codes for user space — KernelError has no repr, so

@@ -65,7 +65,9 @@ pub fn panic_exit(info: &core::panic::PanicInfo) -> ! {
     for &b in msg {
         write_byte(b);
     }
-    crate::gop::write_str("TRELLIS-X86 PANIC\n");
+    // Force-write: a panic must reach the screen even after the
+    // display server muted the kernel text console (P3-2).
+    crate::gop::write_str_force("TRELLIS-X86 PANIC\n");
     if let Some(loc) = info.location() {
         let prefix = b"  at ";
         for &b in prefix {

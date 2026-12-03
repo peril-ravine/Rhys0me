@@ -1,0 +1,13 @@
+[package]
+name = "user-shell"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Trellis ring-3 shell — first display-server composite (P3-2): owns fb0 scanout, draws UI, reads kbd/mouse events."
+
+# Standalone package like user-demo: only built for
+# x86_64-unknown-none via trellis-x86's build.rs.
+[workspace]
+
+[dependencies]
+user-rt = { path = "../user-rt" }
