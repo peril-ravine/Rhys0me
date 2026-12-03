@@ -22,6 +22,13 @@ const SCALE: usize = 2;
 const CELL_W: usize = 8 * SCALE; // 16
 const CELL_H: usize = 8 * SCALE; // 16
 
+/// Boot splash — trellis mark pre-converted to RGB565 (row-major,
+/// little-endian u16) by an ImageMagick one-liner; alpha flattened
+/// on black. 128x113 ≈ 28 KiB embedded.
+const LOGO_W: usize = 128;
+const LOGO_H: usize = 113;
+static LOGO: &[u8] = include_bytes!("splash_logo.bin");
+
 /// Pixel formats we can drive directly. BltOnly is rejected at init.
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
@@ -157,6 +164,35 @@ pub fn init() {
     ROT.store(3, Ordering::Relaxed);
 
     clear_screen();
+    splash();
+}
+
+/// Draw the boot logo centered in the upper third of the logical
+/// screen, then park the text cursor below it. Runs while boot
+/// services are still up — the framebuffer pointer is identity-
+/// mapped at this stage, same as clear_screen.
+fn splash() {
+    if FB.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let (lw, lh) = dims();
+    if lw < LOGO_W || lh < LOGO_H {
+        return; // tiny mode — skip rather than clip
+    }
+    let x0 = (lw - LOGO_W) / 2;
+    let y0 = lh / 3;
+    for j in 0..LOGO_H {
+        for i in 0..LOGO_W {
+            let k = (j * LOGO_W + i) * 2;
+            let v = u16::from_le_bytes([LOGO[k], LOGO[k + 1]]) as u32;
+            let r = ((v >> 11) & 0x1F) * 255 / 31;
+            let g = ((v >> 5) & 0x3F) * 255 / 63;
+            let b = (v & 0x1F) * 255 / 31;
+            put_px(x0 + i, y0 + j, (r << 16) | (g << 8) | b);
+        }
+    }
+    // Text starts on the first cell row below the logo.
+    ROW.store((y0 + LOGO_H) / CELL_H + 1, Ordering::Relaxed);
 }
 
 /// Pack a channel mask into (shift << 8) | bit-count. GOP masks are
