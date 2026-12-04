@@ -34,6 +34,22 @@ pub fn syscall_stack_top() -> u64 {
     SYSCALL_STACK.0.as_ptr() as u64 + SYSCALL_STACK.0.len() as u64 - 8
 }
 
+/// Dedicated IST stacks for the fault gates. Every gate entry resets
+/// rsp to the same `TSS.rsp0`, so an exception nested inside a gate
+/// handler would push its frame over the interrupted context's saved
+/// frame on the shared stack. IST gives #DF/#GP/#PF private stacks so
+/// a nested fault can't clobber the frame it's reporting on.
+/// #DF→IST1, #GP→IST2, #PF→IST3.
+#[repr(align(16))]
+struct IstStack([u8; 4 * 1024]);
+static IST_DF: IstStack = IstStack([0; 4 * 1024]);
+static IST_GP: IstStack = IstStack([0; 4 * 1024]);
+static IST_PF: IstStack = IstStack([0; 4 * 1024]);
+
+fn ist_top(s: &IstStack) -> u64 {
+    s.0.as_ptr() as u64 + s.0.len() as u64 - 8
+}
+
 /// Unified frame laid down by `gate_common`: 15 saved GP regs, then
 /// the normalized `[vector][error]` pair, then the iret frame.
 /// Field order must match the push order exactly (see global_asm).
@@ -104,12 +120,12 @@ static mut IDT: [IdtEntry; IDT_LEN] = [IdtEntry {
     _zero: 0,
 }; IDT_LEN];
 
-fn gate(handler: unsafe extern "C" fn(), dpl: u8) -> IdtEntry {
+fn gate(handler: unsafe extern "C" fn(), dpl: u8, ist: u8) -> IdtEntry {
     let off = handler as usize as u64;
     IdtEntry {
         offset_low: off as u16,
         selector: KERNEL_CS,
-        ist: 0,
+        ist,
         // P=1 | DPL | type=0xE (interrupt gate — clears IF in handler)
         type_attr: 0x80 | (dpl << 5) | 0x0E,
         offset_mid: (off >> 16) as u16,
@@ -131,14 +147,19 @@ pub fn init() {
     // SAFETY: single-threaded bring-up; IDT is ours and fully written
     // before lidt.
     unsafe {
-        IDT[6] = gate(gate_ud, 0);
-        IDT[8] = gate(gate_df, 0);
-        IDT[13] = gate(gate_gp, 0);
-        IDT[14] = gate(gate_pf, 0);
-        IDT[0x80] = gate(gate_syscall, 3);
+        IDT[6] = gate(gate_ud, 0, 0);
+        IDT[8] = gate(gate_df, 0, 1);
+        IDT[13] = gate(gate_gp, 0, 2);
+        IDT[14] = gate(gate_pf, 0, 3);
+        IDT[0x80] = gate(gate_syscall, 3, 0);
         // P3-1: device IRQs (APIC-routed GSIs) and LAPIC spurious.
-        IDT[0x30] = gate(gate_irq, 0);
-        IDT[0xFF] = gate(gate_spurious, 0);
+        IDT[0x30] = gate(gate_irq, 0, 0);
+        IDT[0xFF] = gate(gate_spurious, 0, 0);
+        // IST stacks live in the TSS — install before any gate can
+        // take them (idt::init runs after gdt::init).
+        crate::gdt::set_ist(0, ist_top(&IST_DF));
+        crate::gdt::set_ist(1, ist_top(&IST_GP));
+        crate::gdt::set_ist(2, ist_top(&IST_PF));
 
         // SAFETY: fn-pointer → usize is the supported way to take a
         // function's address; stored before lidt can deliver a gate.
@@ -215,6 +236,10 @@ fn fault(f: &mut GateFrame) -> u64 {
     write_hex(f.rip);
     crate::console::write_str(" cr2=0x");
     write_hex(cr2());
+    crate::console::write_str(" gate=0x");
+    write_hex(f.vector);
+    crate::console::write_str(" cs=0x");
+    write_hex(f.cs);
     crate::console::write_str(if from_user {
         " — process killed\n"
     } else {
@@ -240,6 +265,9 @@ global_asm!(
     "  jmp gate_common",
     ".globl gate_df",
     "gate_df:",
+    // #DF has no CPU error code — the dummy 0 keeps the
+    // [vector][error] normalization identical to other gates.
+    "  push 0",
     "  push 8",
     "  jmp gate_common",
     ".globl gate_gp",

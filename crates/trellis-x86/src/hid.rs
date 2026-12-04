@@ -103,7 +103,6 @@ pub fn enumerate(x: &mut Xhci) -> usize {
 }
 
 fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
-    crate::console::write_str("\n");
     // Address Device — EP0 MPS assumed 64. For FS devices with a
     // smaller bMaxPacketSize0 this still works (IN short packets are
     // legal); real MPS0 is read next and EP0 corrected if needed.
@@ -117,9 +116,6 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
     if x.control_transfer(slot_id, &setup, Some((&mut dev_desc, true))).is_none() {
         return false;
     }
-    crate::console::write_str(" type=");
-    crate::console::write_str(" mps0=");
-    crate::console::write_str("\n");
     if dev_desc[0] != 18 || dev_desc[1] != DT_DEVICE {
         return false;
     }
@@ -190,8 +186,6 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
     let Some((proto, intf, mps, interval)) = chosen else {
         return false;
     };
-    crate::console::write_str(" intf=");
-    crate::console::write_str("\n");
 
     // SET_CONFIGURATION.
     let setup = make_setup(0x00, REQ_SET_CONFIGURATION, cfg_val as u16, 0, 0);

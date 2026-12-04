@@ -13,7 +13,7 @@
 //! gate lands there with the iret frame already pushed.
 
 use crate::idt;
-use core::arch::asm;
+use core::arch::{asm, global_asm};
 
 pub const KERNEL_CS: u16 = 0x08;
 pub const KERNEL_DS: u16 = 0x10;
@@ -121,5 +121,42 @@ pub unsafe fn init() {
             in("cx") TR,
             options(nostack, preserves_flags),
         );
+
+        // Reload CS with a far return — see gdt_reload_cs. UEFI leaves
+        // CS at its own selector (0x38 on OVMF); lgdt swaps the table
+        // but CS keeps the stale selector, which now indexes our null
+        // descriptor. Execution survives on the cached hidden
+        // descriptor, but interrupt/iret frames push the bogus
+        // selector and #GP on return.
+        unsafe { gdt_reload_cs() };
     }
+}
+
+extern "C" {
+    /// Far-return through CS=0x08 to force a CS reload after lgdt.
+    /// Naked: it must see the call-site stack and `ret` back normally.
+    fn gdt_reload_cs();
+}
+
+global_asm!(
+    ".globl gdt_reload_cs",
+    "gdt_reload_cs:",
+    // retf pops rip then cs — push cs first, rip on top. REX.W
+    // (0x48) forces the 64-bit operand size so it pops 8-byte rip+cs;
+    // a bare retf (0xcb) defaults to 32-bit and corrupts the stack.
+    "  push 0x8",
+    "  lea rax, [rip + 1f]",
+    "  push rax",
+    "  .byte 0x48, 0xcb",
+    "1:",
+    "  ret",
+);
+
+/// Install an IST stack top into the TSS (`_ist[idx]`, 0-based —
+/// IDT gate `ist` field N uses `_ist[N-1]`). Called by idt::init,
+/// which runs after gdt::init.
+pub fn set_ist(idx: usize, top: u64) {
+    debug_assert!(idx < 7);
+    // SAFETY: single-threaded boot; idx bounds-checked above.
+    unsafe { TSS._ist[idx] = top };
 }

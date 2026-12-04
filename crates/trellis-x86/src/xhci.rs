@@ -469,9 +469,6 @@ impl Xhci {
         let mut root = unsafe { PciRoot::new(MmioCam::new(ecam_base as *mut u8, Cam::Ecam)) };
         for bus in crate::pci::bus_range() {
             for (df, info) in root.enumerate_bus(bus) {
-                if info.class == CLASS_SERIAL && info.subclass == SUB_USB {
-                    crate::console::write_str("\n");
-                }
                 if info.class != CLASS_SERIAL
                     || info.subclass != SUB_USB
                     || info.prog_if != PROG_XHCI
@@ -514,8 +511,6 @@ impl Xhci {
     unsafe fn init(abar: usize) -> Option<Self> {
         let caplen = unsafe { rd8(abar + CAP_CAPLENGTH) } as usize;
         let _hciver = unsafe { rd16(abar + CAP_HCIVERSION) };
-        crate::console::write_str(" hciver=");
-        crate::console::write_str("\n");
         if caplen == 0 || caplen > 0x80 {
             return None;
         }
@@ -584,7 +579,9 @@ impl Xhci {
                 .write_volatile(Trb::link(cmd_base, true, true));
         }
 
-        // Event ring segment + one-entry ERST.
+        // Event ring segment + one-entry ERST. Event rings have NO
+        // Link TRB — the HC wraps using the ERST Ring Length, matching
+        // Linux's inc_deq() TYPE_EVENT path.
         let evt_base = pmm::alloc_zeroed()?;
         let erst = pmm::alloc_zeroed()?;
         unsafe {
@@ -726,8 +723,6 @@ impl Xhci {
         unsafe { self.port_write(port, PORTSC_PP, true) };
         delay(1_000_000);
         let mut ps = unsafe { self.port_read(port) };
-        crate::console::write_str(" portsc=");
-        crate::console::write_str("\n");
         if ps & PORTSC_CCS == 0 {
             return None;
         }
@@ -870,14 +865,7 @@ impl Xhci {
             let Some(speed) = self.reset_port(port) else {
                 continue;
             };
-            if let Some(sid) = self.enable_slot(port, speed, slot_type) {
-                crate::console::write_str("DBG slot port=");
-                crate::console::write_hex(port as u64);
-                crate::console::write_str(" speed=");
-                crate::console::write_hex(speed as u64);
-                crate::console::write_str(" id=");
-                crate::console::write_hex(sid as u64);
-                crate::console::write_str("\n");
+            if self.enable_slot(port, speed, slot_type).is_some() {
                 n += 1;
             }
         }
@@ -901,9 +889,6 @@ impl Xhci {
                     if cc == CC_SUCCESS {
                         return Some((ev.d[2] & 0x00FF_FFFF, ev.slot_id()));
                     }
-                    crate::console::write_str("DBG cmd cc=");
-                    crate::console::write_hex(cc as u64);
-                    crate::console::write_str("\n");
                     return None;
                 }
                 if ev.trb_type() == TRB_EVT_TRANSFER {
@@ -912,7 +897,6 @@ impl Xhci {
             }
             spins += 1;
             if spins > TIMEOUT {
-                crate::console::write_str("DBG cmd timeout\n");
                 return None;
             }
         }
@@ -950,7 +934,6 @@ impl Xhci {
             ],
         };
         let (_param, slot_id) = self.command(trb)?;
-        crate::console::write_str("\n");
         if slot_id == 0 || slot_id as usize > self.max_slots {
             return None;
         }
@@ -1001,19 +984,6 @@ impl Xhci {
                 SPEED_LS => SPEED_LS,
                 _ => SPEED_FS,
             };
-            crate::console::write_str("DBG addrctx slot=");
-            crate::console::write_hex(slot_id as u64);
-            crate::console::write_str(" speed=");
-            crate::console::write_hex(speed as u64);
-            crate::console::write_str(" port=");
-            crate::console::write_hex(slot.port as u64);
-            crate::console::write_str(" mps0=");
-            crate::console::write_hex(mps0 as u64);
-            crate::console::write_str(" in_ctx=");
-            crate::console::write_hex(base);
-            crate::console::write_str(" ep0=");
-            crate::console::write_hex(ep0_base);
-            crate::console::write_str("\n");
             (sc as *mut u32).write_volatile(speed << 20 | (1 << 27));
             ((sc + 4) as *mut u32)
                 .write_volatile((((slot.port as u32) + 1) & 0xFF) << 16);
