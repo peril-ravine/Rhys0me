@@ -114,6 +114,20 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       checklist annotated; Progress docs current. **Phase 1 complete
       pending hardware flash verification**)
 
+## Phase 3.5 — queued (plan: [phase-3.5.md](phase-3.5.md))
+
+- [ ] P35-0 spike: wire protocol + envelope + signing scheme + update
+      format + peer-trust policy → `decisions/0004-*.md`
+- [ ] P35-1: virtio-net driver + `net0` resource + QEMU↔QEMU socket
+      netdev testbed
+- [ ] P35-2: gossip v0 — HELLO/PEER/BYEs, `peerN` resources, catalog
+      fragments, TTL fan-out
+- [ ] P35-3: federated updates v0 — signed bundles, verify-then-forward,
+      dual-slot apply, shell image first
+- [ ] P35-4: Flex 5 wired join + MBP WiFi attempt + multi-surface GUI
+      (windows/focus/z-order + federation status surface)
+- [ ] P35-5: phase review + docs sync
+
 ## Parallel / unblocked
 
 - [ ] ~~C20 Pro hardware investigation~~ — **software half done

@@ -20,9 +20,11 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   snapshot persistence of reputation state (heuristic, rebuilt from
   events) and threshold enforcement — both later phases.
 - **Crypto tokens** (`ReputationToken`, `TrustProof` HMAC equivalents) —
-  Phase 2+ federation.
-- **Gossip / federation message envelope** — Phase 3+; vocabulary borrow
-  from platform `GossipMessage` constants when needed.
+  Phase 3.5 federation: signing-scheme decision lands in the P35-0
+  spike (`decisions/0004-*.md`); asymmetric scheme is the flagged gap.
+- ~~**Gossip / federation message envelope**~~ — **scheduled Phase 3.5**
+  ([phase-3.5.md](phase-3.5.md) P35-0/P35-2): envelope vocabulary borrows
+  from platform `GossipMessage` constants; wire format decided by ADR 0004.
 - **Driver hosting model validation on capable targets** — drivers-as-
   services vs in-process per-target; **evaluation scheduled at P2-3**
   per [ADR 0005](decisions/0005-userspace-and-x86-64.md) (registry stays
@@ -51,10 +53,10 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   (HMAC `TrustProof` is symmetric — CRC catches corruption, not
   malice); alert channel has a Sybil problem until reputation weights
   attestations — **P1-5 reputation now exists** (score/tier axes in
-  place; enforcement still pending); propagation needs Phase 2+
-  federation, but the update *format* + dual-slot discipline could be
-  designed against virtio-blk. Candidate for `decisions/0004-*.md` when
-  federation work starts.
+  place; enforcement still pending). **Scheduled Phase 3.5** —
+  [phase-3.5.md](phase-3.5.md) P35-0 (format + signing decision) and
+  P35-3 (propagation + verify-then-forward + dual-slot apply);
+  bridge-app delivery stays deferred past 3.5.
 - ~~**C20 Pro as host**~~ — **closed 2026-12-02**: RTL8763EWE, partner-
   gated SDK, signed BLE DFU. Rescoped to BLE *resource* (Phase 2+);
   see [c20-pro-investigation.md](c20-pro-investigation.md).

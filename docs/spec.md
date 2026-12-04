@@ -229,6 +229,8 @@ resource. One afternoon of work, mostly software.
 - **Phase 1** — Real MCU hardware (Pico first; C20 Pro dropped as host — see investigation): resource drivers, trust levels, persistence.
 - **Phase 2** — Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes.
 - **Phase 3** — 2013 MBP: hostile-hardware driver work; GUI groundwork.
+- **Phase 3.5** — P2P gossip federation (two OS0 machines) + federated
+  updates v0 + multi-surface GUI; OS0-only scope, bridge apps deferred.
 - **Phase 4** — Android phone: mobile-class OS; requires device selection research.
 
 ## Non-Goals (for now)
