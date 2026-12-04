@@ -27,7 +27,7 @@ mod apic;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod console;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
-mod font8x8;
+mod font;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod gdt;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]

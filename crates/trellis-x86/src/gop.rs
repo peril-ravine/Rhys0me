@@ -8,19 +8,19 @@
 //! target (OVMF, vendor UEFI) keeps it — and `pmm::reserve` keeps our
 //! allocator from ever handing those pages out.
 //!
-//! Rendering is a fixed 8x8 font (font8x8, public domain) at 2x scale
-//! → 16x16 cells. Monochrome white-on-black; the kernel log already
-//! carries level tokens so color adds little for bring-up.
+//! Rendering is a fixed 11x22 sans-serif font (Terminus, converted
+//! from the Uni3-Terminus22x11 console PSF) at 1x scale → 12x24
+//! cells. Monochrome white-on-black; the kernel log already carries
+//! level tokens so color adds little for bring-up.
 
-use crate::font8x8::FONT;
+use crate::font::{FONT, FONT_H, FONT_W};
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use trellis_kernel::Output;
 use uefi::proto::console::gop::{GraphicsOutput, PixelFormat};
 
-/// Font scale — each font pixel becomes SCALE×SCALE framebuffer pixels.
-const SCALE: usize = 2;
-const CELL_W: usize = 8 * SCALE; // 16
-const CELL_H: usize = 8 * SCALE; // 16
+/// Console cell — glyph + padding, top-left aligned.
+const CELL_W: usize = FONT_W + 1; // 12
+const CELL_H: usize = FONT_H + 2; // 24
 
 /// Boot splash — OS0 banner pre-converted to RGB565 (row-major,
 /// little-endian u16) from docs/brand/trellis-os0-splash.png; alpha
@@ -471,7 +471,7 @@ fn scroll() {
 }
 
 fn draw_glyph(c: u8) {
-    let glyph = &FONT[c as usize & 0x7F];
+    let glyph = &FONT[c as usize];
     let col = COL.load(Ordering::Relaxed);
     let row = ROW.load(Ordering::Relaxed);
     let (lw, lh) = dims();
@@ -484,13 +484,11 @@ fn draw_glyph(c: u8) {
     let oy = row * CELL_H;
     // Black cell background first (glyph is sparse).
     fill_rect(ox, oy, CELL_W, CELL_H, 0x000000);
-    // Row-major font: glyph[row] bit col → SCALE×SCALE block.
-    // (The data is rows, not columns — treating bytes as columns
-    // transposes every glyph, which reads as "sideways text".)
+    // Row-major font: glyph[row] bit col → 1 framebuffer pixel.
     for (ry, &bits) in glyph.iter().enumerate() {
-        for cx in 0..8 {
+        for cx in 0..FONT_W {
             if bits & (1 << cx) != 0 {
-                fill_rect(ox + cx * SCALE, oy + ry * SCALE, SCALE, SCALE, 0xFFFFFF);
+                put_px(ox + cx, oy + ry, 0xFFFFFF);
             }
         }
     }
@@ -556,16 +554,16 @@ pub fn fb_fill(x: usize, y: usize, w: usize, h: usize, rgb: u32) -> bool {
     true
 }
 
-/// Draw one 8x8 font glyph's set bits at logical pixel (x, y), each
-/// font pixel scaled `scale`× — fg only, no background (the caller
-/// fills the cell). Returns false when GOP is absent.
+/// Draw one FONT_W×FONT_H glyph's set bits at logical pixel (x, y),
+/// each font pixel scaled `scale`× — fg only, no background (the
+/// caller fills the cell). Returns false when GOP is absent.
 pub fn fb_glyph(x: usize, y: usize, scale: usize, ch: u8, fg: u32) -> bool {
     if FB.load(Ordering::Relaxed) == 0 || scale == 0 {
         return false;
     }
-    let glyph = &FONT[ch as usize & 0x7F];
+    let glyph = &FONT[ch as usize];
     for (ry, &bits) in glyph.iter().enumerate() {
-        for cx in 0..8 {
+        for cx in 0..FONT_W {
             if bits & (1 << cx) != 0 {
                 fill_rect(x + cx * scale, y + ry * scale, scale, scale, fg);
             }

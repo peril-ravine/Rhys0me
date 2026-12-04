@@ -16,9 +16,10 @@
 use core::panic::PanicInfo;
 use user_rt::*;
 
-/// 8x8 font glyphs drawn at scale 2 → 16px cells, matching the
-/// kernel console's geometry.
-const CELL: usize = 16;
+/// Font cell — 11x22 Terminus glyph + padding, matching the kernel
+/// console's geometry (non-square cells).
+const CELL_W: usize = 12;
+const CELL_H: usize = 24;
 const MAX_LINE: usize = 96;
 const MAX_LIST: usize = 34;
 
@@ -104,8 +105,8 @@ unsafe fn main() -> ! {
         mouse,
         w,
         h,
-        cols: w / CELL,
-        rows: h / CELL,
+        cols: w / CELL_W,
+        rows: h / CELL_H,
         input: [0u8; MAX_LINE],
         input_len: 0,
         shift: false,
@@ -167,9 +168,9 @@ unsafe fn fb_glyph(sh: &Shell, col: usize, row: usize, ch: u8, color: u32) {
     syscall6(
         SYS_FB_GLYPH,
         sh.fb,
-        (col * CELL) as u64,
-        (row * CELL) as u64,
-        2,
+        (col * CELL_W) as u64,
+        (row * CELL_H) as u64,
+        1,
         ch as u64,
         color as u64,
     );
@@ -191,7 +192,7 @@ unsafe fn text(sh: &Shell, col: usize, row: usize, s: &[u8], color: u32) {
 
 /// Fill a cell row's background across the full width.
 unsafe fn clear_row(sh: &Shell, row: usize) {
-    fb_fill(sh, 0, row * CELL, sh.w, CELL, BG);
+    fb_fill(sh, 0, row * CELL_H, sh.w, CELL_H, BG);
 }
 
 /// Scale LOGO (343x364 RGB565) down to ICON_W x ICON_H by
@@ -227,7 +228,7 @@ unsafe fn draw_desktop(sh: &mut Shell) {
     draw_logo(sh);
     text(sh, 6, 1, b"O S 0", TITLE);
     text(sh, 6, 2, b"operating system zero - ring-3 shell", DIM);
-    fb_fill(sh, 0, 4 * CELL + CELL / 2, sh.w, 2, DIM);
+    fb_fill(sh, 0, 4 * CELL_H + CELL_H / 2, sh.w, 2, DIM);
 
     // Resource list — names via reg_name, hex id fallback.
     let n = syscall3(SYS_REG_COUNT, 0, 0, 0);
@@ -298,13 +299,13 @@ unsafe fn draw_input(sh: &mut Shell) {
     } else {
         b' '
     };
-    fb_fill(sh, cx * CELL, row * CELL, CELL, CELL, CURSOR);
+    fb_fill(sh, cx * CELL_W, row * CELL_H, CELL_W, CELL_H, CURSOR);
     syscall6(
         SYS_FB_GLYPH,
         sh.fb,
-        (cx * CELL) as u64,
-        (row * CELL) as u64,
-        2,
+        (cx * CELL_W) as u64,
+        (row * CELL_H) as u64,
+        1,
         cur_char as u64,
         BG as u64,
     );
