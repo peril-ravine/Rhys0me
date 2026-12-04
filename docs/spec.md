@@ -230,7 +230,8 @@ resource. One afternoon of work, mostly software.
 - **Phase 2** — Lenovo Flex 5 via USB: x86-64 bring-up, userspace, processes.
 - **Phase 3** — 2013 MBP: hostile-hardware driver work; GUI groundwork.
 - **Phase 3.5** — P2P gossip federation (two OS0 machines) + federated
-  updates v0 + multi-surface GUI; OS0-only scope, bridge apps deferred.
+  updates v0 + multi-surface GUI + OS0→host debug telemetry bridge;
+  OS0-only scope, federation bridge apps deferred.
 - **Phase 4** — Android phone: mobile-class OS; requires device selection research.
 
 ## Non-Goals (for now)

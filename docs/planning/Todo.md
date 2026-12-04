@@ -120,6 +120,9 @@ completed items archive to [Explored-Map.md](Explored-Map.md).
       format + peer-trust policy → `decisions/0004-*.md`
 - [ ] P35-1: virtio-net driver + `net0` resource + QEMU↔QEMU socket
       netdev testbed
+- [ ] P35-1.5: debug telemetry bridge — kernel log/panic/dump
+      records → `tools/os0-listen` on dev host; push-back rides
+      P35-3 signed bundles (telemetry+dump only until then)
 - [ ] P35-2: gossip v0 — HELLO/PEER/BYEs, `peerN` resources, catalog
       fragments, TTL fan-out
 - [ ] P35-3: federated updates v0 — signed bundles, verify-then-forward,

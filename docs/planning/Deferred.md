@@ -56,7 +56,10 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   place; enforcement still pending). **Scheduled Phase 3.5** —
   [phase-3.5.md](phase-3.5.md) P35-0 (format + signing decision) and
   P35-3 (propagation + verify-then-forward + dual-slot apply);
-  bridge-app delivery stays deferred past 3.5.
+  federation bridge-*app* delivery stays deferred past 3.5 — but note
+  the **debug telemetry bridge** (OS0→dev-host logs/panics/dumps +
+  signed fix push-back) IS scheduled at P35-1.5; it's a different
+  thing from the deferred bridge app.
 - ~~**C20 Pro as host**~~ — **closed 2026-12-02**: RTL8763EWE, partner-
   gated SDK, signed BLE DFU. Rescoped to BLE *resource* (Phase 2+);
   see [c20-pro-investigation.md](c20-pro-investigation.md).

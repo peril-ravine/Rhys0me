@@ -28,10 +28,13 @@ This phase stands up the first two-machine federation **while we
 still have two computers that can run OS0** (QEMU + Flex 5/MBP, or
 two QEMU instances). It is deliberately narrow:
 
-- **OS0 ↔ OS0 only.** No bridge app, no IP stack requirement, no
-  internet. A Linux-side bridge/relay is explicitly *out of scope* —
-  it becomes its own phase once the wire protocol is proven between
-  two honest peers.
+- **OS0 ↔ OS0 only.** No bridge *app*, no IP stack requirement, no
+  internet. Two distinct "bridge" ideas exist and must not be
+  conflated: the **debug telemetry bridge** (P35-1.5 — OS0 →
+  dev-host diagnostics + signed fix push-back, in scope here) and
+  the **federation bridge app** (apps on other OSes joining the
+  gossip mesh — explicitly *out of scope*, its own phase once the
+  wire protocol is proven between two honest peers).
 - **Gossip, not consensus.** Flood/epidemic-style propagation of
   signed state deltas (peer presence, resource catalog fragments,
   update announcements). No leader election, no distributed state
@@ -82,8 +85,11 @@ The phase's one big decision, resolved before any driver code:
 - **Envelope vocabulary** — gossip message types: `HELLO` (peer
   presence + capability bits), `PEER` (resource-catalog fragment),
   `UPDATE_ANNOUNCE`, `UPDATE_BUNDLE` (chunked payload), `ATTEST`
-  (positive/negative trust claims), `BYE`. Field layout borrowed
-  from `trellis-core` `GossipMessage` where it fits.
+  (positive/negative trust claims), `BYE`. Plus the P35-1.5 debug
+  types: `DBG_LOG`, `DBG_PANIC`, `DBG_DUMP_REQ`, `DBG_DUMP_RSP` —
+  same envelope, different peer class (dev-host, not gossip peer).
+  Field layout borrowed from `trellis-core` `GossipMessage` where
+  it fits.
 - **Signing scheme** — Deferred.md flags the gap honestly: HMAC
   `TrustProof` is symmetric — CRC catches corruption, not malice.
   Options: (a) ed25519 (`ed25519-dalek`/`curve25519-dalek` have
@@ -122,6 +128,51 @@ entries have been waiting for.
 
 **Exit:** two QEMU VMs exchange raw frames both directions; RX/TX
 counters visible; `net0` shows in the registry.
+
+### Milestone P35-1.5 — Debug telemetry bridge (OS0 → dev-host)
+
+The MBP bring-up (P3-4) exposed the real-hardware debugging
+bottleneck: no serial, no console, bring-up feedback reduced to
+probe EFI apps, reflashed sticks, and photographing flood colors.
+A debug channel collapses that loop — panic → structured crash
+record streams to the dev host → fix pushed back as a signed
+bundle. This is the tool that makes the *next* bare-metal target
+tractable.
+
+- **Kernel side**: telemetry codec — kernel log records and
+  panic/crash records (registers, last-init-stage marker, stack
+  hint) emitted as a dedicated envelope type on the P35-0 wire
+  format; on-demand state-dump request handling. Reuses the log
+  fan-out in `kernel/log.rs` — telemetry is a sink, not a second
+  logging path.
+- **Host side**: `tools/os0-listen/` — listener that pretty-prints
+  the telemetry stream, archives panic records, and can request a
+  state dump. Plain userspace on the dev machine (Linux first);
+  raw-socket or pcap dependency decided at implementation time.
+- **Transport**: same private-ethertype/broadcast primitive as
+  gossip — one L2 segment, no IP. Telemetry is mostly
+  device→host; host→device carries *requests* (dump, log-level)
+  and, once P35-3 lands, signed bundles. No unauthenticated
+  command channel in v0.
+- **Push-back path**: host-issued fixes ride the P35-3 signed-
+  bundle machinery — verify → stage → apply next boot. Until
+  P35-3 exists the bridge is telemetry + dump-request only;
+  that's still the milestone's core value.
+- **Relationship to gossip**: different peer type — OS0→dev-host
+  diagnostics, not OS0↔OS0 claims. Shares envelope versioning and
+  the broadcast primitive; gossip fan-out can reuse the same TX
+  path. Peer-trust/reputation rules do not apply (the host is
+  trusted by construction — it's the developer's machine).
+
+**Honest constraint**: the MBP is WiFi-only — no ethernet port —
+so this bridge cannot help P3-4's current bring-up; floods and
+probe apps remain that path until P35-4's WiFi attempt. Flex 5
+wired and QEMU are the bridge's first real targets.
+
+**Exit:** a QEMU kernel panic streams a crash record to
+`os0-listen` on the host within one boot; the host can request and
+receive a state dump; doc states plainly whether push-back is live
+(P35-3 done) or stubbed.
 
 ### Milestone P35-2 — Wire protocol + peer discovery (gossip v0)
 
@@ -212,6 +263,8 @@ surfaces with working focus; MBP WiFi status documented.
 - `docs/planning/phase-3.5.md` (this file), `decisions/0004-*.md`
 - `crates/trellis-x86/src/net.rs` (+ `net_virtio.rs`, `net_rtl81xx.rs`) — NIC drivers, frame RX/TX
 - `crates/trellis-x86/src/gossip.rs` (+ maybe `wire.rs`) — envelope codec, peer table, fan-out
+- `crates/trellis-x86/src/debug_net.rs` — telemetry codec: log/panic/dump records
+- `tools/os0-listen/` — host-side telemetry listener + dump requester
 - `crates/trellis-x86/src/update.rs` — bundle verify/stage/apply
 - `crates/user-shell/` → window-manager surface set (multi-surface)
 - Possibly `crates/user-federation/` — the peers/updates status app
@@ -226,6 +279,8 @@ surfaces with working focus; MBP WiFi status documented.
       and host-testable
 - [ ] QEMU↔QEMU: HELLO → peer registered → catalog gossip → BYE on
       shutdown, all in kernel logs
+- [ ] QEMU→host: kernel panic streams a crash record to `os0-listen`;
+      dump request/response round-trips
 - [ ] QEMU↔QEMU: signed shell update propagates, verifies, applies;
       tampered copy rejected at first hop
 - [ ] Flex 5: wired join over real ethernet (hardware-gated)
@@ -263,3 +318,7 @@ surfaces with working focus; MBP WiFi status documented.
 - **P3-4 (MBP bring-up) may still be open** — it is hardware-gated
   and independent; this phase does not block on it, but P35-4's WiFi
   attempt inherits whatever P3-4 learns about the MBP's firmware.
+- **Debug bridge ≠ MBP lifeline.** The MBP has no ethernet — the
+  telemetry bridge helps QEMU and the Flex 5 first. Do not let
+  P35-1.5's existence delay P3-4; the flood/probe instrumentation
+  stays the MBP debug path until WiFi exists.
