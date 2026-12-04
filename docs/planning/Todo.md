@@ -1,4 +1,4 @@
-# Trellis OS — Todo
+# OS0 — Todo
 
 Actionable queue, ordered. Items move here from Roadmap workstreams;
 completed items archive to [Explored-Map.md](Explored-Map.md).

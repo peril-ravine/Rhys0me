@@ -1,4 +1,4 @@
-//! Trellis OS — QEMU virt bring-up (aarch64-unknown-none, Cortex-A53).
+//! OS0 — QEMU virt bring-up (aarch64-unknown-none, Cortex-A53).
 //!
 //! M2 scope: boot, PL011 UART banner, panic handler. The resource
 //! registry lands in M3/M4.
@@ -83,7 +83,7 @@ mod aarch64 {
 
         let mut kernel = Kernel::new(&mut console);
         kernel.set_clock(&rtc);
-        kernel.log(Level::Info, "Trellis OS — Zen Zero");
+        kernel.log(Level::Info, "OS0 — Operating System Zero");
         kernel.log(Level::Info, "Phase 1 QEMU bring-up (aarch64 virt)");
         kernel.log(Level::Info, "resource registry online");
 

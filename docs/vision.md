@@ -1,9 +1,8 @@
-# Trellis OS — Vision
+# OS0 — Vision
 
-**Codename:** Zen Zero
 **Tagline:** An operating system built on the world we want to see.
 
-Trellis OS is a new operating system designed to run on anything we can create
+OS0 is a new operating system designed to run on anything we can create
 a hardware controller for — from bare-metal microcontrollers up to full GUI
 systems. The long-term mission is to make computers that do not become obsolete
 on a manufacturer's schedule, and to revive old hardware that current software
@@ -59,7 +58,7 @@ Two frameworks are baked in from the bedrock:
 
 Windows uses the office metaphor: desktop, files, folders. That metaphor suits
 knowledge workers. It does not suit everyone. A plumber thinks in flows, a
-musician in tracks and layers, a farmer in seasons and yields. Trellis OS
+musician in tracks and layers, a farmer in seasons and yields. OS0
 should let users (or communities of users) adopt metaphors that match how they
 actually think — the UI is a lens, not a mandate.
 

@@ -1,4 +1,4 @@
-# Trellis OS — Phase 0 Development Plan
+# OS0 — Phase 0 Development Plan
 
 **Status:** Approved — ready to execute
 **Scope:** QEMU + RP2040 bare-metal Rust skeleton, UART, resource registry
@@ -17,7 +17,7 @@ than up front:
 The Trellis platform (`../01 TRELLIS`) supplies proven prior art for the
 trust/sharing side and a development process adopted here.
 
-## Prior Art — Borrow Map (Trellis platform → Trellis OS)
+## Prior Art — Borrow Map (Trellis platform → OS0)
 
 | Platform concept (`trellis-core`, PHP) | OS analog (Rust) | Phase |
 |---|---|---|

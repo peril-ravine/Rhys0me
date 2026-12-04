@@ -1,4 +1,4 @@
-# Trellis OS — Explored Map
+# OS0 — Explored Map
 
 Completed work archive. Newest first. Each entry: what was done, where it
 lives, and anything a future reader needs to know.

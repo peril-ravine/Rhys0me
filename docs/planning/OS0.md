@@ -1,6 +1,6 @@
-Trellis OS
+OS0
 
-code name: Zen Zero
+code name: OS0
 
 > This is the seed document. The living documents are:
 > [vision.md](../vision.md) · [spec.md](../spec.md) · [guide.md](../guide.md)

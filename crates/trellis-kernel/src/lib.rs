@@ -1,4 +1,4 @@
-//! Trellis OS kernel — boot, panic handling, UART, resource registry.
+//! OS0 kernel — boot, panic handling, UART, resource registry.
 //!
 //! Phase 0 scope: bare-metal skeleton, UART output, resource registry.
 //! All resource vocabulary lives in `resource-core`; this crate wires it

@@ -1,4 +1,4 @@
-//! RP2040 (Raspberry Pi Pico) board support for Trellis OS.
+//! RP2040 (Raspberry Pi Pico) board support for OS0.
 //!
 //! Phase 0/1 reference board (Cortex-M0+, `thumbv6m-none-eabi`, 264 KB RAM).
 //! Will expose UART0 and GPIO/LED as catalog resources via a board

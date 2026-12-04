@@ -3,7 +3,7 @@ name = "trellis-x86"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Trellis OS x86-64 target (x86_64-unknown-uefi): UEFI app bring-up, PCI + virtio-pci storage, snapshot persistence."
+description = "OS0 x86-64 target (x86_64-unknown-uefi): UEFI app bring-up, PCI + virtio-pci storage, snapshot persistence."
 
 # Kernel + resource model + UEFI runtime + virtio-pci drivers — UEFI
 # target only. Gated on target_os="uefi" (not just arch) so host

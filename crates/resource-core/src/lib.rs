@@ -1,4 +1,4 @@
-//! Platform-independent resource model for Trellis OS.
+//! Platform-independent resource model for OS0.
 //!
 //! Everything the OS manages is a [`Resource`]: identity, type,
 //! capabilities, a [`TrustLevel`], a [`PresenceState`], and sharing state.

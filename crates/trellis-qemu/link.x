@@ -1,4 +1,4 @@
-/* Trellis OS — aarch64 QEMU virt memory layout.
+/* OS0 — aarch64 QEMU virt memory layout.
  * RAM base 0x4000_0000, size 128 MiB (QEMU virt default).
  * PL011 UART at 0x0900_0000 (not in this image — MMIO only). */
 

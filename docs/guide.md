@@ -1,4 +1,4 @@
-# Trellis OS — Coding Guide
+# OS0 — Coding Guide
 
 Rules to keep the code tight, consistent, and reviewable. This is a living
 document — refine it as the project grows.
@@ -96,7 +96,7 @@ current → `Roadmap.md`/`Todo.md`.
   The kernel log also mirrors to a GOP text console (font8x8 @2x,
   row-major — see `font8x8.rs`) with a trellis-mark boot splash —
   `crates/trellis-x86/make-usb.sh` builds a bootable USB image
-  (`target/trellis-os-usb.img`), verified booting on the Lenovo
+  (`target/os0-usb.img`), verified booting on the Lenovo
   Flex 5. PCI scans are bounded by the firmware's MCFG bus range —
   required on real hardware, whose ECAM window is smaller than
   QEMU's.

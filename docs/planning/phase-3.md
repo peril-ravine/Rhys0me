@@ -1,4 +1,4 @@
-# Trellis OS — Phase 3 Development Plan
+# OS0 — Phase 3 Development Plan
 
 **Status:** Draft — pending approval
 **Scope:** 2013 MacBook Pro hostile-hardware driver work + GUI
@@ -185,7 +185,7 @@ ATA sector count lives in CFIS bytes 12-13, not features).
 - Whatever input/display path survives gets wired into P3-2's
   shell.
 
-**Exit:** MBP boots Trellis OS from USB; persistence + input status
+**Exit:** MBP boots OS0 from USB; persistence + input status
 documented honestly (some subsystems may land `Degraded`/absent —
 that's the point of the resource model).
 

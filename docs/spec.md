@@ -1,6 +1,5 @@
-# Trellis OS — Specification
+# OS0 — Specification
 
-**Codename:** Zen Zero
 **Status:** Living document — expect this to change
 **Language:** Rust
 
@@ -8,7 +7,7 @@ See [vision.md](vision.md) for the principles this spec implements.
 
 ## Purpose
 
-Trellis OS is a new operating system that runs on anything we can create a
+OS0 is a new operating system that runs on anything we can create a
 hardware controller for. It starts bare-metal and grows toward a GUI OS. The
 core architectural idea: **everything is a resource**, resources can be shared,
 and every resource carries a trust level.
@@ -36,7 +35,7 @@ revocation, and trust accounting.
 
 ### Resource Graph Architecture
 
-Trellis OS does not use layered architecture. **Everything is a resource** —
+OS0 does not use layered architecture. **Everything is a resource** —
 drivers, services, filesystems, the UI, user processes, even the kernel's own
 services — so there are no privileged "layers," only a **graph of resources**
 connected by capabilities and trust.

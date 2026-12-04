@@ -1,11 +1,11 @@
 #!/bin/sh
-# Build a UEFI-bootable Trellis OS USB disk image (P2-5).
+# Build a UEFI-bootable OS0 USB disk image (P2-5).
 #
 # Produces a raw GPT disk image with one EFI System Partition
 # (FAT32) containing \EFI\BOOT\BOOTX64.EFI — the removable-media
 # path every UEFI firmware scans. Write it to a stick with:
 #
-#   sudo dd if=target/trellis-os-usb.img of=/dev/sdX bs=4M status=progress
+#   sudo dd if=target/os0-usb.img of=/dev/sdX bs=4M status=progress
 #   sync
 #
 # The image is deliberately minimal: kernel + user binaries only.
@@ -29,7 +29,7 @@ if [ $# -eq 0 ]; then
 fi
 
 KERNEL=${1:-target/x86_64-unknown-uefi/debug/trellis-x86.efi}
-DISK=${TRELLIS_USB_IMG:-target/trellis-os-usb.img}
+DISK=${TRELLIS_USB_IMG:-target/os0-usb.img}
 ESP_SIZE_MB=${TRELLIS_USB_ESP_MB:-48}
 DISK_SIZE_MB=$((ESP_SIZE_MB + 16))
 

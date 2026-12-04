@@ -1,4 +1,4 @@
-# Trellis OS — Phase 2 Development Plan
+# OS0 — Phase 2 Development Plan
 
 **Status:** Draft — pending approval
 **Scope:** x86-64 bring-up (QEMU first, Lenovo Flex 5 via USB), userspace,
@@ -245,7 +245,7 @@ its restored `hw_id`.
   the kernel `Output` alongside debugcon + COM1; panic path mirrors
   to it too. Verified via QEMU monitor `screendump` (white text
   pixels at expected rows).
-- `make-usb.sh` — builds `target/trellis-os-usb.img`: GPT disk,
+- `make-usb.sh` — builds `target/os0-usb.img`: GPT disk,
   FAT32 ESP with `\EFI\BOOT\BOOTX64.EFI`, assembled without loop
   devices (mtools fallback to a local `/tmp` extract included).
   **Verified:** the image boots under QEMU via `usb-storage` —

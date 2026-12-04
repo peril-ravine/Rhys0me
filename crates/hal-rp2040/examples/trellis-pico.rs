@@ -1,4 +1,4 @@
-//! Trellis OS — Raspberry Pi Pico firmware (RP2040, thumbv6m-none-eabi).
+//! OS0 — Raspberry Pi Pico firmware (RP2040, thumbv6m-none-eabi).
 //!
 //! M5 scope: same kernel + resource registry as QEMU, on real hardware.
 //! Board manifest = first catalog entry: UART0 (GP0/GP1) and LED (GP25)
@@ -111,7 +111,7 @@ mod firmware {
 
         let mut console = UartConsole(uart);
         let mut kernel = Kernel::new(&mut console);
-        kernel.log(Level::Info, "Trellis OS — Zen Zero");
+        kernel.log(Level::Info, "OS0 — Operating System Zero");
         kernel.log(Level::Info, "Phase 0 RP2040 bring-up (Pico)");
         kernel.log(Level::Info, "resource registry online");
 

@@ -1,4 +1,4 @@
-# Trellis OS — Deferred
+# OS0 — Deferred
 
 Postponed items — deliberately not now, with enough context to pick them up
 later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
@@ -28,7 +28,7 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   per [ADR 0005](decisions/0005-userspace-and-x86-64.md) (registry stays
   kernel-resident; processes reach it via syscall gate).
 - **Restorative-justice policy layer** — vision concept from
-  `TrellisOS.md`; maps onto existing primitives: misbehavior opens a
+  `OS0.md`; maps onto existing primitives: misbehavior opens a
   `RestorativeCase` (registry record), affected parties = enumerable
   circle, offender self-report = telemetry to verify, repair contract =
   recorded remediation terms, `Degraded` trust = probation, reintegration
@@ -38,7 +38,7 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   P1-5 reputation (outcomes feed actor standing; `TrustProof`-style
   attestations are the federated "circle" mechanism) — **both landed**;
   ready to draft as `decisions/0003-*.md` when prioritized.
-- **Federated updates** — vision concept from `TrellisOS.md`: updates
+- **Federated updates** — vision concept from `OS0.md`: updates
   propagate via federation gossip; unverified packages are not
   forwarded; negative attestations alert the fleet; mitigation is
   coordinated rollback. Maps onto existing machinery — gossip envelope
@@ -47,7 +47,7 @@ later. Phase assignments are from [spec.md](../../spec.md) §Roadmap.
   the snapshot slot-ring discipline (versioned images, generation
   counter, newest-valid-wins) as the A/B apply mechanism. This is also
   the mechanism behind the 2010 "system that creates itself" note in
-  TrellisOS.md History. **Gaps:** needs asymmetric signature scheme
+  OS0.md History. **Gaps:** needs asymmetric signature scheme
   (HMAC `TrustProof` is symmetric — CRC catches corruption, not
   malice); alert channel has a Sybil problem until reputation weights
   attestations — **P1-5 reputation now exists** (score/tier axes in

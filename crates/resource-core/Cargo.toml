@@ -3,6 +3,6 @@ name = "resource-core"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Platform-independent Trellis OS resource model: registry data types, trust, presence, grants. no_std, host-testable."
+description = "Platform-independent OS0 resource model: registry data types, trust, presence, grants. no_std, host-testable."
 
 [dependencies]

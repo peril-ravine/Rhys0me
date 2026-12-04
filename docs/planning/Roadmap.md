@@ -1,4 +1,4 @@
-# Trellis OS — Roadmap
+# OS0 — Roadmap
 
 Direction and workstreams. Detailed plans live in `phase-*.md`; actionable
 items live in [Todo.md](Todo.md); finished work archives to

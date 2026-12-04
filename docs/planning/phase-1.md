@@ -1,4 +1,4 @@
-# Trellis OS — Phase 1 Development Plan
+# OS0 — Phase 1 Development Plan
 
 **Status:** Draft — pending approval
 **Scope:** Resource drivers, trust levels, persistence — on QEMU first;

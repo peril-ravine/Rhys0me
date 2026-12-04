@@ -1,4 +1,4 @@
-//! Trellis OS — x86-64 bring-up (x86_64-unknown-uefi, QEMU + OVMF).
+//! OS0 — x86-64 bring-up (x86_64-unknown-uefi, QEMU + OVMF).
 //!
 //! P2-1 scope per ADR 0005: UEFI application boot, ExitBootServices,
 //! debugcon console, 16550 uart0, PCI/virtio-blk snapshot persistence.

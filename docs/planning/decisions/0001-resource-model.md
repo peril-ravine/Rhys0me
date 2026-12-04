@@ -8,7 +8,7 @@ hosting model on microcontrollers.
 
 ## Context
 
-Trellis OS's central abstraction is the **Resource**: everything — CPU
+OS0's central abstraction is the **Resource**: everything — CPU
 time, memory, files, drivers, users, the UI — is a resource with identity,
 type, capabilities, a `TrustLevel`, a presence state, and sharing state.
 The kernel is a registry, not a hierarchy; all resources are peers in a
