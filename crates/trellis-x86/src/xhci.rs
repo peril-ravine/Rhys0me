@@ -156,6 +156,10 @@ pub const EP_TYPE_INT_IN: u32 = 7;
 
 // Completion codes
 const CC_SUCCESS: u32 = 1;
+/// Short Packet — a normal completion for interrupt-IN reports
+/// smaller than the armed buffer; the event's residual field carries
+/// the actual length. Treated as success by the dispatch path.
+const CC_SHORT_PACKET: u32 = 13;
 
 const PAGE: usize = 0x1000;
 const MAX_SLOTS: usize = 8;
@@ -788,7 +792,7 @@ impl Xhci {
             match trb_type_bits(ev.d[3]) {
                 TRB_EVT_TRANSFER => {
                     let cc = ev.completion_code();
-                    if cc != CC_SUCCESS {
+                    if cc != CC_SUCCESS && cc != CC_SHORT_PACKET {
                         // Stall/error — drop silently for now; HID
                         // polling just retries next drain.
                         continue;

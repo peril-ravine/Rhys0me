@@ -141,7 +141,7 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
 
     // Parse interfaces/endpoints for a boot-protocol HID interface.
     let mut i = 9usize;
-    let mut chosen: Option<(u8, u8, u16, u8)> = None; // (proto, intf, mps, interval)
+    let mut chosen: Option<(u8, u8, u8, u16, u8)> = None; // (proto, intf, ep_addr, mps, interval)
     'outer: while i + 2 <= cfg.len() {
         let len = cfg[i] as usize;      // bLength
         let dt = cfg[i + 1];            // bDescriptorType
@@ -169,11 +169,12 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
                         break; // next interface — stop scanning eps
                     }
                     if edt == DT_ENDPOINT && el >= 7 {
+                        let ep_addr = cfg[j + 2];
                         let attr = cfg[j + 3];
                         let mps = u16::from_le_bytes([cfg[j + 4], cfg[j + 5]]) & 0x7FF;
                         let iv = cfg[j + 6];
-                        if cfg[j + 2] & 0x80 != 0 && attr & 0x03 == EP_ATTR_INT {
-                            chosen = Some((proto, intf, mps, iv));
+                        if ep_addr & 0x80 != 0 && attr & 0x03 == EP_ATTR_INT {
+                            chosen = Some((proto, intf, ep_addr, mps, iv));
                             break 'outer;
                         }
                     }
@@ -183,7 +184,7 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
         }
         i += len;
     }
-    let Some((proto, intf, mps, interval)) = chosen else {
+    let Some((proto, intf, ep_addr, mps, interval)) = chosen else {
         return false;
     };
 
@@ -198,14 +199,16 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
     let setup = make_setup(0x21, REQ_SET_IDLE, 0, intf as u16, 0);
     let _ = x.control_transfer(slot_id, &setup, None);
 
-    // Configure Endpoint: interrupt IN at DCI 2.
+    // Configure Endpoint: interrupt IN. DCI = 2*ep_num + dir (IN=1)
+    // per the xHCI spec — EP1 IN is DCI 3, NOT the hardcoded 2 (which
+    // is EP1 OUT and silently configured the wrong pipe).
     let (Some(ring_base), Some(bufs)) = (
         crate::pmm::alloc_zeroed(),
         crate::pmm::alloc_zeroed(),
     ) else {
         return false;
     };
-    let dci = 2u8;
+    let dci = 2 * (ep_addr & 0x0F) + ((ep_addr >> 7) & 1);
     let ep_type = xhci::EP_TYPE_INT_IN;
     if !x.configure_endpoint(slot_id, dci, ep_type, mps, interval, ring_base, mps as u32) {
         return false;
