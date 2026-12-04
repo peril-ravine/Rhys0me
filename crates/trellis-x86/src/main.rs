@@ -33,6 +33,8 @@ mod gdt;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod gop;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod hid;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod idt;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod input;
@@ -54,6 +56,8 @@ mod syscall;
 mod uart16550;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod user;
+#[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
+mod xhci;
 #[cfg(all(target_arch = "x86_64", target_os = "uefi"))]
 mod x86_hal;
 
@@ -260,6 +264,28 @@ mod x86 {
             None => 0,
         };
 
+        // P3-4 prep: xHCI USB host — probe, init rings, reset ports,
+        // and enumerate USB HID devices (QEMU: qemu-xhci + usb-kbd/
+        // usb-mouse; MBP: internal keyboard/trackpad route through
+        // Panther Point xHCI). Poll-driven — no IRQs.
+        let mut xhci_hid = 0u64;
+        if let Some(base) = ecam_base {
+            // SAFETY: same ECAM contract as input::probe.
+            if let Some((x, xhci_dev_hid)) = unsafe { crate::xhci::Xhci::probe(base) } {
+                crate::xhci::install(x);
+                xhci_hid = xhci_dev_hid;
+                let nslots = crate::xhci::xhci().scan_ports(0);
+                console::write_str("INFO xhci slots=");
+                console::write_hex(nslots as u64);
+                console::write_str("\n");
+                let n_hid = crate::hid::enumerate(crate::xhci::xhci());
+                console::write_str("INFO xhci usb host online\n");
+                if n_hid > 0 {
+                    console::write_str("INFO usb hid devices online\n");
+                }
+            }
+        }
+
         // Route only the GSIs input devices assert — every other
         // line stays masked in the IOAPIC so undrained devices
         // (virtio-blk polls, virtio-net) can't storm us.
@@ -296,7 +322,7 @@ mod x86 {
         // pcie-root-ports are armed for hotplug polling in the idle
         // loop. Runs after restore so dedupe sees restored hw_ids.
         // Claimed hids: blk0 + every probed input device.
-        let mut claimed = [0u64; 8];
+        let mut claimed = [0u64; 10];
         let mut nclaimed = 0usize;
         if let Some(h) = blk_hid {
             claimed[nclaimed] = h;
@@ -304,6 +330,10 @@ mod x86 {
         }
         for i in 0..ninput {
             claimed[nclaimed] = input::hid_at(i);
+            nclaimed += 1;
+        }
+        if xhci_hid != 0 {
+            claimed[nclaimed] = xhci_hid;
             nclaimed += 1;
         }
         if ecam_base.is_some() {

@@ -26,6 +26,18 @@ pub struct Debugcon;
 /// Write a string to ALL kernel consoles (debugcon + COM1 + GOP
 /// screen) — used by paths that bypass the `Kernel` logger (gate
 /// handlers, user-mode bring-up messages, panic).
+pub fn write_hex(v: u64) {
+    const D: &[u8; 16] = b"0123456789abcdef";
+    let mut started = false;
+    for i in (0..16).rev() {
+        let nib = ((v >> (i * 4)) & 0xF) as usize;
+        if nib != 0 || started || i == 0 {
+            write_byte(D[nib]);
+            started = true;
+        }
+    }
+}
+
 pub fn write_str(s: &str) {
     for &b in s.as_bytes() {
         write_byte(b);

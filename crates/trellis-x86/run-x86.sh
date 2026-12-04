@@ -72,6 +72,7 @@ QEMU_ARGS="
     -device virtio-net-pci,bus=rp1,id=hotnic0,netdev=net1
     -device virtio-keyboard-pci,id=kbd0
     -device virtio-tablet-pci,id=mouse0
+    $( [ "${TRELLIS_USB:-1}" = "0" ] || printf '%s' "-device qemu-xhci -device usb-kbd -device usb-mouse" )
     -drive if=none,id=trellis-store,file=$IMG,format=raw
     -device virtio-blk-pci,drive=trellis-store
     $( [ "${TRELLIS_AHCI:-1}" = "0" ] || printf '%s' "-device ich9-ahci,id=ahci -drive if=none,id=ahci-store,file=$AHCI_IMG,format=raw -device ide-hd,drive=ahci-store,bus=ahci.0" )

@@ -42,7 +42,7 @@ const EV_ABS: u8 = 0x03;
 
 /// What kind of input device this is — drives the catalog name.
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub enum Kind {
     Kbd,
     Mouse,
     Other,
@@ -113,6 +113,15 @@ impl InputDev {
             code: ev.code,
             value: ev.value,
         };
+        self.head = (self.head + 1) % RING_CAP;
+    }
+
+    fn push_packed(&mut self, ev: PackedEvent) {
+        if self.len() == RING_CAP - 1 {
+            self.tail = (self.tail + 1) % RING_CAP;
+            self.overflow = true;
+        }
+        self.ring[self.head] = ev;
         self.head = (self.head + 1) % RING_CAP;
     }
 
@@ -272,6 +281,10 @@ pub fn irq_dispatch() {
 /// context only — input syscalls and the kernel idle loop.
 pub fn drain_all() {
     NEEDS_DRAIN.store(false, core::sync::atomic::Ordering::SeqCst);
+    // USB HID devices (xhci) feed the same rings via hid::service.
+    if crate::hid::present() && crate::xhci::present() {
+        crate::hid::service(crate::xhci::xhci());
+    }
     // Batch-pop: borrow `dev` and `ring` fields in separate scopes so
     // the borrow checker sees them as disjoint.
     let mut evs = [InputEvent::default(); 8];
@@ -338,6 +351,33 @@ pub fn read(id: ResourceId, buf: u64, len: u64) -> u64 {
     // aligned statics.
     let out = unsafe { core::slice::from_raw_parts_mut(buf as *mut PackedEvent, max) };
     dev_at(i).read(out) as u64
+}
+
+/// Register a USB HID device as an InputDev with no virtio backend —
+/// its ring is fed by hid::service. Returns the DEVS index or
+/// usize::MAX when full.
+pub fn add_hid_device(kind: Kind, hw_id: u64) -> usize {
+    // SAFETY: single-threaded probe phase.
+    unsafe {
+        let i = NDEVS;
+        if i >= MAX_DEVS {
+            return usize::MAX;
+        }
+        DEVS[i] = Some({
+            let mut d = InputDev::new(kind);
+            d.hw_id = hw_id;
+            d
+        });
+        NDEVS += 1;
+        i
+    }
+}
+
+/// Push a packed event into a device's ring (HID path).
+pub fn push_hid_event(idx: usize, ev: PackedEvent) {
+    if idx < ndevs() {
+        dev_at(idx).push_packed(ev);
+    }
 }
 
 /// Register probed devices as named resources (kbd0/mouse0/inputN
