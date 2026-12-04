@@ -1,4 +1,4 @@
-//! Trellis ring-3 shell — the first display-server composite
+//! OS0 ring-3 shell — the first display-server composite
 //! (P3-2, ADR 0006). Owns the fb0 scanout through capability-checked
 //! syscalls: background, title, live resource list, and an input
 //! line with keyboard echo + block cursor. Reads kbd0/mouse0 event
@@ -30,6 +30,15 @@ const ACCENT: u32 = 0x4A_6C_F7;
 const TITLE: u32 = 0x7C_9C_FF;
 const CURSOR: u32 = 0xE8_E8_F0;
 const MOUSE: u32 = 0xF0_70_40;
+
+/// OS0 logo mark — RGB565 row-major from
+/// docs/brand/trellis-os0-logo.png, alpha flattened on BG.
+const LOGO_W: usize = 343;
+const LOGO_H: usize = 364;
+/// Displayed size — nearest-neighbor scaled at draw time.
+const ICON_H: usize = 64;
+const ICON_W: usize = LOGO_W * ICON_H / LOGO_H; // ~60
+static LOGO: &[u8] = include_bytes!("os0_logo.bin");
 
 // evdev event types/codes (linux input-event-codes.h subset)
 const EV_KEY: u16 = 1;
@@ -185,19 +194,45 @@ unsafe fn clear_row(sh: &Shell, row: usize) {
     fb_fill(sh, 0, row * CELL, sh.w, CELL, BG);
 }
 
+/// Scale LOGO (343x364 RGB565) down to ICON_W x ICON_H by
+/// nearest-neighbor into a stack buffer, then blit at (16,8).
+unsafe fn draw_logo(sh: &Shell) {
+    let mut buf = [0u8; ICON_W * ICON_H * 2];
+    for dy in 0..ICON_H {
+        let sy = dy * LOGO_H / ICON_H;
+        for dx in 0..ICON_W {
+            let sx = dx * LOGO_W / ICON_W;
+            let sk = (sy * LOGO_W + sx) * 2;
+            let dk = (dy * ICON_W + dx) * 2;
+            buf[dk] = LOGO[sk];
+            buf[dk + 1] = LOGO[sk + 1];
+        }
+    }
+    syscall6(
+        SYS_FB_BLIT,
+        sh.fb,
+        buf.as_ptr() as u64,
+        16,
+        8,
+        ICON_W as u64,
+        ICON_H as u64,
+    );
+}
+
 /// First composite: dark background, title bar, separator, live
 /// resource list, status line. Everything after is event-driven.
 unsafe fn draw_desktop(sh: &mut Shell) {
     fb_fill(sh, 0, 0, sh.w, sh.h, BG);
 
-    text(sh, 2, 1, b"T R E L L I S   O S", TITLE);
-    text(sh, 2, 2, b"ring-3 shell - display server composite", DIM);
-    fb_fill(sh, 0, 3 * CELL + CELL / 2, sh.w, 2, DIM);
+    draw_logo(sh);
+    text(sh, 6, 1, b"O S 0", TITLE);
+    text(sh, 6, 2, b"operating system zero - ring-3 shell", DIM);
+    fb_fill(sh, 0, 4 * CELL + CELL / 2, sh.w, 2, DIM);
 
     // Resource list — names via reg_name, hex id fallback.
     let n = syscall3(SYS_REG_COUNT, 0, 0, 0);
     let n = n.min(MAX_LIST as u64) as usize;
-    let mut row = 5usize;
+    let mut row = 6usize;
     for i in 0..n {
         let e = syscall3(SYS_REG_ENUM, i as u64, 0, 0);
         if e == u64::MAX {

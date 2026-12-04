@@ -22,11 +22,11 @@ const SCALE: usize = 2;
 const CELL_W: usize = 8 * SCALE; // 16
 const CELL_H: usize = 8 * SCALE; // 16
 
-/// Boot splash — trellis mark pre-converted to RGB565 (row-major,
-/// little-endian u16) by an ImageMagick one-liner; alpha flattened
-/// on black. 128x113 ≈ 28 KiB embedded.
-const LOGO_W: usize = 128;
-const LOGO_H: usize = 113;
+/// Boot splash — OS0 banner pre-converted to RGB565 (row-major,
+/// little-endian u16) from docs/brand/trellis-os0-splash.png; alpha
+/// flattened on the brand navy #07151a. 809x381 ≈ 602 KiB embedded.
+const LOGO_W: usize = 809;
+const LOGO_H: usize = 381;
 static LOGO: &[u8] = include_bytes!("splash_logo.bin");
 
 /// Pixel formats we can drive directly. BltOnly is rejected at init.
@@ -257,7 +257,8 @@ fn splash() {
         return; // tiny mode — skip rather than clip
     }
     let x0 = (lw - LOGO_W) / 2; // centered
-    let y0 = CELL_H;
+    // Upper third — leaves the lower half for boot text.
+    let y0 = (lh - LOGO_H) / 3;
     for j in 0..LOGO_H {
         for i in 0..LOGO_W {
             let k = (j * LOGO_W + i) * 2;

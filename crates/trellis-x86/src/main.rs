@@ -193,7 +193,7 @@ mod x86 {
             b: gop::Gop,
         };
         let mut kernel = Kernel::new(&mut out);
-        kernel.log(Level::Info, "Trellis OS — Zen Zero");
+        kernel.log(Level::Info, "OS0 — Operating System Zero");
         kernel.log(Level::Info, "Phase 2 x86-64 bring-up (UEFI/QEMU)");
         kernel.log(Level::Info, "resource registry online");
         let ecam_base = ecam.map(|r| r.base);
