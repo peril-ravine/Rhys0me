@@ -273,6 +273,49 @@ fn splash() {
     ROW.store((y0 + LOGO_H) / CELL_H + 1, Ordering::Relaxed);
 }
 
+/// Boot-progress beacon column — one char slot per stamp.
+static BEACON_COL: AtomicUsize = AtomicUsize::new(0);
+
+/// Draw one FONT glyph's set bits at logical (x, y), 1x scale, fg
+/// only — no cell background. Used by the boot beacon.
+fn blit_glyph(x: usize, y: usize, ch: u8, rgb: u32) {
+    let glyph = &FONT[ch as usize];
+    for (ry, &bits) in glyph.iter().enumerate() {
+        for cx in 0..FONT_W {
+            if bits & (1 << cx) != 0 {
+                put_px(x + cx, y + ry, rgb);
+            }
+        }
+    }
+}
+
+fn beacon_stamp(c: u8, rgb: u32) {
+    if FB.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let n = BEACON_COL.fetch_add(1, Ordering::Relaxed);
+    // Top-left corner — clear of the centered splash logo and of
+    // the kernel console (which starts below the logo).
+    blit_glyph(8 + n * (FONT_W + 2), 8, c, rgb);
+}
+
+/// Paint "OS0" at the top-left of the framebuffer — the first
+/// on-screen proof that the PE loaded, GOP located, and modesetting
+/// succeeded. On the MBP (no serial) this is the earliest visible
+/// sign of life; a frozen beacon later reads as the crash site.
+pub fn beacon_banner() {
+    BEACON_COL.store(0, Ordering::Relaxed);
+    beacon_stamp(b'O', 0xE8E8F0);
+    beacon_stamp(b'S', 0xE8E8F0);
+    beacon_stamp(b'0', 0xE8E8F0);
+}
+
+/// Append one green stage marker — call at each pre-ExitBootServices
+/// milestone. Last visible marker = last completed stage.
+pub fn beacon(stage: u8) {
+    beacon_stamp(stage, 0x40E070);
+}
+
 /// Pack a channel mask into (shift << 8) | bit-count. GOP masks are
 /// contiguous fields, so trailing_zeros + popcount are exact.
 fn pack_mask(mask: u32) -> u64 {

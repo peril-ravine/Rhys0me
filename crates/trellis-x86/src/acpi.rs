@@ -7,7 +7,8 @@
 //! a firmware-assigned base (typically 0xB000_0000); the Flex 5 will
 //! have its own — reading MCFG keeps both working with no hardcoding.
 
-use uefi::table::cfg::ACPI2_GUID;
+use uefi::mem::memory_map::MemoryMap;
+use uefi::table::cfg::{ACPI2_GUID, ACPI_GUID};
 
 /// Result of parsing MCFG: ECAM base + bus range it covers.
 #[derive(Clone, Copy, Debug)]
@@ -60,40 +61,163 @@ impl MadtInfo {
     }
 }
 
-/// Locate the ACPI2 RSDP via the UEFI config table, extract the XSDT
-/// physical address, and hand it to `f`. The closure MUST run while
+/// Locate the ACPI RSDP — via the UEFI config table (ACPI2 GUID,
+/// falling back to the legacy ACPI GUID some EFI 1.x firmware
+/// publishes), else by scanning RAM-backed memory regions for the
+/// "RSD PTR " signature (MBP10,x's EFI 1.10 config table is
+/// nonstandard — see mbp-2013-investigation.md). Extract the XSDT
+/// physical address and hand it to `f`. The closure MUST run while
 /// boot services are active — ACPI table memory can be reclaimed
 /// afterwards, so callers parse inside `f`, never retain the
 /// pointer.
 fn with_acpi2<R>(f: impl Fn(u64) -> R) -> Option<R> {
     // SAFETY: `with_config_table` only runs the closure while boot
-    // services are active; the RSDP address is a physical pointer we
-    // only read inside the closure.
-    uefi::system::with_config_table(|entries| {
-        for e in entries {
-            if e.guid != ACPI2_GUID {
+    // services are active; RSDP/XSDT addresses are physical pointers
+    // we only read inside the closure (firmware identity-maps them,
+    // same assumption the config-table path already makes).
+    let guid_rsdp = |guid: uefi::Guid| {
+        uefi::system::with_config_table(|entries| {
+            entries
+                .iter()
+                .find(|e| e.guid == guid)
+                .map(|e| e.address as *const u8)
+        })
+    };
+    // Physical scan only runs when the config table has no usable
+    // ACPI entry — zero cost on normal firmware.
+    let try_one = |rsdp: *const u8| -> Option<u64> {
+        // SAFETY: `rsdp` is a firmware config-table pointer or a
+        // signature+checksum-validated scan hit; the RSDP layout is
+        // fixed by the ACPI spec.
+        unsafe {
+            if core::slice::from_raw_parts(rsdp, 8) != b"RSD PTR " {
+                return None;
+            }
+            if *rsdp.add(15) < 2 {
+                return None; // rev 1 has RSDT, no XSDT
+            }
+            let xsdt = (rsdp.add(24) as *const u64).read_unaligned();
+            (xsdt != 0).then_some(xsdt)
+        }
+    };
+    if let Some(xsdt) = guid_rsdp(ACPI2_GUID).and_then(try_one) {
+        return Some(f(xsdt));
+    }
+    if let Some(xsdt) = guid_rsdp(ACPI_GUID).and_then(try_one) {
+        return Some(f(xsdt));
+    }
+    // Physical scan only runs when the config table has no usable
+    // ACPI entry — zero cost on normal firmware.
+    if let Some(xsdt) = scan_rsdp().and_then(try_one) {
+        return Some(f(xsdt));
+    }
+    None
+}
+
+/// "RSD PTR " as a little-endian u64 for fast signature compares.
+const RSDP_SIG: u64 = u64::from_le_bytes(*b"RSD PTR ");
+
+/// UEFI memory types that are RAM-backed — safe to read during the
+/// RSDP scan. RESERVED is included: on PC firmware it marks
+/// firmware-owned RAM (where ACPI tables actually live), not MMIO —
+/// real apertures come back as MMIO/MMIO_PORT_SPACE, which stay
+/// excluded. UNUSABLE, MMIO*, PAL_CODE, and OEM-reserved ranges are
+/// still skipped: touching a hole can hang the machine.
+fn scannable(ty: uefi::mem::memory_map::MemoryType) -> bool {
+    use uefi::mem::memory_map::MemoryType as T;
+    matches!(
+        ty,
+        T::RESERVED
+            | T::LOADER_CODE
+            | T::LOADER_DATA
+            | T::BOOT_SERVICES_CODE
+            | T::BOOT_SERVICES_DATA
+            | T::RUNTIME_SERVICES_CODE
+            | T::RUNTIME_SERVICES_DATA
+            | T::CONVENTIONAL
+            | T::ACPI_RECLAIM
+            | T::ACPI_NON_VOLATILE
+            | T::PERSISTENT_MEMORY
+            | T::UNACCEPTED
+    )
+}
+
+/// Validate an RSDP candidate: revision ≥ 2 (XSDT present), sane
+/// length, and the byte-sum checksum over `length` bytes == 0.
+///
+/// # Safety
+/// `p` must point at readable memory.
+unsafe fn rsdp_valid(p: *const u8) -> bool {
+    if *p.add(15) < 2 {
+        return false;
+    }
+    let len = (p.add(20) as *const u32).read_unaligned() as usize;
+    if !(20..=256).contains(&len) {
+        return false;
+    }
+    let mut sum = 0u32;
+    for i in 0..len {
+        sum = sum.wrapping_add(unsafe { *p.add(i) } as u32);
+    }
+    sum & 0xFF == 0
+}
+
+/// Probe one region for the RSDP signature at 4-byte alignment —
+/// firmware doesn't always 16-align it (OVMF's sits at ...014) and
+/// u32 fields make 4 the sane floor. Returns the RSDP address on a
+/// signature + checksum-valid hit.
+///
+/// # Safety
+/// `start..end` must be firmware-declared RAM (see `scannable`),
+/// identity-mapped while boot services run.
+unsafe fn scan_region(start: usize, end: usize) -> Option<*const u8> {
+    let mut p = start;
+    while p + 16 <= end {
+        // SAFETY: caller guarantees a RAM-backed region; identity
+        // -mapped while boot services run. Read-only probe.
+        let sig = unsafe { (p as *const u64).read_unaligned() };
+        // SAFETY: `p..p+8` is inside the caller's RAM region.
+        if sig == RSDP_SIG && unsafe { rsdp_valid(p as *const u8) } {
+            return Some(p as *const u8);
+        }
+        p += 4;
+    }
+    None
+}
+
+/// Scan RAM-backed UEFI memory regions for the RSDP signature.
+/// Runs only when the config table has no usable ACPI entry — zero
+/// cost on normal firmware.
+///
+/// Two passes: ACPI-table regions + low memory first (where firmware
+/// actually puts the RSDP — found in milliseconds), then the rest
+/// of RAM as a catch-all. Keeps the common fallback fast even under
+/// emulation; bare-metal hardware chews through everything anyway.
+fn scan_rsdp() -> Option<*const u8> {
+    let map = uefi::boot::memory_map(uefi::mem::memory_map::MemoryType::LOADER_DATA).ok()?;
+    for pass in 0..2 {
+        for d in map.entries() {
+            if !scannable(d.ty) {
                 continue;
             }
-            let rsdp = e.address as *const u8;
-            // SAFETY: config-table entries point at firmware-owned
-            // tables; the RSDP layout is fixed by the ACPI spec.
-            let (sig_ok, xsdt) = unsafe {
-                (
-                    core::slice::from_raw_parts(rsdp, 8) == b"RSD PTR ",
-                    if *rsdp.add(15) >= 2 {
-                        (rsdp.add(24) as *const u64).read_unaligned()
-                    } else {
-                        0
-                    },
-                )
-            };
-            if sig_ok && xsdt != 0 {
-                // SAFETY: `xsdt` comes from the firmware's RSDP.
-                return Some(f(xsdt));
+            let start = d.phys_start as usize;
+            let likely = matches!(
+                d.ty,
+                uefi::mem::memory_map::MemoryType::ACPI_RECLAIM
+                    | uefi::mem::memory_map::MemoryType::ACPI_NON_VOLATILE
+                    | uefi::mem::memory_map::MemoryType::RESERVED
+            ) || start < 0x10_0000; // first 1 MiB — EBDA/BIOS area
+            if (pass == 0) != likely {
+                continue;
+            }
+            let end = start.saturating_add(d.page_count as usize * 4096);
+            // SAFETY: `d` passed `scannable` — RAM-backed region.
+            if let Some(p) = unsafe { scan_region(start, end) } {
+                return Some(p);
             }
         }
-        None
-    })
+    }
+    None
 }
 
 /// Find the MADT via XSDT → "APIC". Returns `None` on firmware without

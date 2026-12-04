@@ -116,6 +116,12 @@ mod x86 {
             return Status::ABORTED;
         }
 
+        // GOP first: the beacon needs a framebuffer, and on firmware
+        // with no serial (MBP EFI 1.10) the on-screen markers are the
+        // only progress signal — last visible stage = crash site.
+        gop::init();
+        gop::beacon_banner();
+
         // Everything we need from boot services must be grabbed BEFORE
         // ExitBootServices: the ACPI config table (→ MCFG → ECAM base)
         // is only valid while boot services run. Same for the GOP
@@ -125,7 +131,14 @@ mod x86 {
         // MADT must also be grabbed pre-ExitBootServices — the ACPI
         // config table dies with boot services (P3-1 interrupt path).
         let madt = acpi::find_madt();
-        gop::init();
+        // '1' = at least one ACPI table found, '!' = neither (the
+        // kernel logs which); 'X' = about to leave boot services.
+        gop::beacon(if ecam.is_some() || madt.is_some() {
+            b'1'
+        } else {
+            b'!'
+        });
+        gop::beacon(b'X');
 
         // Take over the machine. UEFI's page tables (identity map) and
         // long mode carry over until we build our own in kernel_main.
