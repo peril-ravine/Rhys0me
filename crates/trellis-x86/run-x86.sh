@@ -94,12 +94,11 @@ rm -f "$MON"
 qemu-system-x86_64 $QEMU_ARGS &
 QPID=$!
 
-# Let the kernel boot (OVMF + snapshot restore ≈ 4-5s), then reach
-# ring 3 where the user demo sits in a bounded input-poll loop.
-# Inject keys via the monitor while it's listening (P3-1 end-to-end:
-# QEMU kbd → INTx → IOAPIC → irq_dispatch → ring → input_read
-# syscall → ring3 print). Too early = QEMU drops input pre-init.
-sleep 6
+# Let the kernel boot (OVMF + snapshot restore + xhci enum ≈ 15-20s
+# under TCG), then reach ring 3 where the user demo sits in a bounded
+# input-poll loop. Inject keys via the monitor while it's listening.
+# Too early = QEMU drops input pre-init. TRELLIS_KEY_DELAY overrides.
+sleep "${TRELLIS_KEY_DELAY:-18}"
 
 hmp() {
     echo ">>> monitor: $1"

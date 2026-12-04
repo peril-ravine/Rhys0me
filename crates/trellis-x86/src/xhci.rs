@@ -166,7 +166,6 @@ const EVT_TRBS: usize = 256;
 /// EP0 transfer ring data slots per slot (+1 link).
 const EP0_TRBS: usize = 16;
 /// Interrupt transfer ring data slots per endpoint (+1 link).
-const INT_TRBS: usize = 8;
 /// Report buffers per interrupt endpoint.
 const INT_BUFS: usize = 4;
 const REPORT_BUF_SIZE: usize = 16;
@@ -871,7 +870,14 @@ impl Xhci {
             let Some(speed) = self.reset_port(port) else {
                 continue;
             };
-            if self.enable_slot(port, speed, slot_type).is_some() {
+            if let Some(sid) = self.enable_slot(port, speed, slot_type) {
+                crate::console::write_str("DBG slot port=");
+                crate::console::write_hex(port as u64);
+                crate::console::write_str(" speed=");
+                crate::console::write_hex(speed as u64);
+                crate::console::write_str(" id=");
+                crate::console::write_hex(sid as u64);
+                crate::console::write_str("\n");
                 n += 1;
             }
         }
@@ -895,6 +901,9 @@ impl Xhci {
                     if cc == CC_SUCCESS {
                         return Some((ev.d[2] & 0x00FF_FFFF, ev.slot_id()));
                     }
+                    crate::console::write_str("DBG cmd cc=");
+                    crate::console::write_hex(cc as u64);
+                    crate::console::write_str("\n");
                     return None;
                 }
                 if ev.trb_type() == TRB_EVT_TRANSFER {
@@ -903,6 +912,7 @@ impl Xhci {
             }
             spins += 1;
             if spins > TIMEOUT {
+                crate::console::write_str("DBG cmd timeout\n");
                 return None;
             }
         }
@@ -991,9 +1001,22 @@ impl Xhci {
                 SPEED_LS => SPEED_LS,
                 _ => SPEED_FS,
             };
+            crate::console::write_str("DBG addrctx slot=");
+            crate::console::write_hex(slot_id as u64);
+            crate::console::write_str(" speed=");
+            crate::console::write_hex(speed as u64);
+            crate::console::write_str(" port=");
+            crate::console::write_hex(slot.port as u64);
+            crate::console::write_str(" mps0=");
+            crate::console::write_hex(mps0 as u64);
+            crate::console::write_str(" in_ctx=");
+            crate::console::write_hex(base);
+            crate::console::write_str(" ep0=");
+            crate::console::write_hex(ep0_base);
+            crate::console::write_str("\n");
             (sc as *mut u32).write_volatile(speed << 20 | (1 << 27));
             ((sc + 4) as *mut u32)
-                .write_volatile(((slot.port as u32) & 0xFF) << 16);
+                .write_volatile((((slot.port as u32) + 1) & 0xFF) << 16);
 
             // EP0 Context (index 2 = DCI 1).
             let ep = base + 2 * cs;
@@ -1007,7 +1030,21 @@ impl Xhci {
     }
 
     /// Address Device — assigns the USB address and starts EP0.
+    /// Retries briefly: a device can still be settling after port
+    /// reset when enumeration reaches it.
     pub fn address_device(&mut self, slot_id: u8, mps0: u16) -> bool {
+        for attempt in 0..4 {
+            if attempt > 0 {
+                delay(20_000_000);
+            }
+            if self.address_device_once(slot_id, mps0) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn address_device_once(&mut self, slot_id: u8, mps0: u16) -> bool {
         let Some(ctx) = self.build_addr_ctx(slot_id, mps0) else {
             return false;
         };
@@ -1053,7 +1090,7 @@ impl Xhci {
             };
             (sc as *mut u32).write_volatile(speed << 20 | (entries << 27));
             ((sc + 4) as *mut u32)
-                .write_volatile(((slot.port as u32) & 0xFF) << 16);
+                .write_volatile((((slot.port as u32) + 1) & 0xFF) << 16);
 
             // Endpoint ctx at index 1+dci.
             let ep = base + (1 + dci as u64) * cs;
@@ -1212,6 +1249,11 @@ impl Xhci {
         let Some(iep) = slot.int_ep.as_mut() else {
             return false;
         };
+        // Link TRB at index len wraps the segment.
+        unsafe {
+            ((iep.ring.base + iep.ring.len as u64 * 16) as *mut Trb)
+                .write_volatile(Trb::link(iep.ring.base, true, true));
+        }
         // Arm each buffer slot with a Normal TRB (IOC+ISP).
         for i in 0..INT_BUFS {
             let buf = iep.bufs + (i * REPORT_BUF_SIZE) as u64;

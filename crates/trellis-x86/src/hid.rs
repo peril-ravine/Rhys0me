@@ -39,7 +39,6 @@ const PROTO_MOUSE: u8 = 2;
 
 const EP_ATTR_INT: u8 = 3;
 
-const INT_TRBS: usize = 8;
 const INT_BUFS: usize = 4;
 const REPORT_BUF_SIZE: usize = 16;
 
@@ -223,7 +222,7 @@ fn enumerate_slot(x: &mut Xhci, slot_id: u8) -> bool {
             dci,
             max_packet: mps,
             interval,
-            ring: xhci::Ring::new(ring_base, INT_TRBS),
+            ring: xhci::Ring::new(ring_base, INT_BUFS),
             bufs,
             armed_c: [true; INT_BUFS],
             ready: [u8::MAX; INT_BUFS],
@@ -276,7 +275,9 @@ pub fn service(x: &mut Xhci) {
             let d = dev_at(i);
             (d.input_idx, d.slot, d.kind)
         };
-        while let Some((buf_idx, len)) = x.poll_interrupt(slot) {
+        // Bound the drain: a flooding endpoint must not spin forever.
+        for _ in 0..INT_BUFS {
+            let Some((buf_idx, len)) = x.poll_interrupt(slot) else { break };
             let Some(buf) = x.report_buf(slot, buf_idx) else { break };
             let report = &buf[..len.min(buf.len())];
             match kind {
@@ -284,7 +285,7 @@ pub fn service(x: &mut Xhci) {
                 Kind::Mouse => parse_mouse(i, report),
             }
             let _ = input_idx;
-            x.rearm_interrupt(slot, buf_idx);
+            let _ = buf_idx;
         }
     }
 }
