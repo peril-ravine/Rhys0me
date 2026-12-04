@@ -226,8 +226,8 @@ unsafe fn draw_desktop(sh: &mut Shell) {
     fb_fill(sh, 0, 0, sh.w, sh.h, BG);
 
     draw_logo(sh);
-    text(sh, 6, 1, b"O S 0", TITLE);
-    text(sh, 6, 2, b"operating system zero - ring-3 shell", DIM);
+    text(sh, 8, 1, b"O S 0", TITLE);
+    text(sh, 8, 2, b"operating system zero - ring-3 shell", DIM);
     fb_fill(sh, 0, 4 * CELL_H + CELL_H / 2, sh.w, 2, DIM);
 
     // Resource list — names via reg_name, hex id fallback.
