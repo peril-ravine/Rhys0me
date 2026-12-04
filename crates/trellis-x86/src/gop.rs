@@ -24,9 +24,9 @@ const CELL_H: usize = 8 * SCALE; // 16
 
 /// Boot splash — OS0 banner pre-converted to RGB565 (row-major,
 /// little-endian u16) from docs/brand/trellis-os0-splash.png; alpha
-/// flattened on the brand navy #07151a. 809x381 ≈ 602 KiB embedded.
-const LOGO_W: usize = 809;
-const LOGO_H: usize = 381;
+/// flattened on the brand navy #07151a. 778x368 ≈ 559 KiB embedded.
+const LOGO_W: usize = 778;
+const LOGO_H: usize = 368;
 static LOGO: &[u8] = include_bytes!("splash_logo.bin");
 
 /// Pixel formats we can drive directly. BltOnly is rejected at init.
